@@ -1,36 +1,24 @@
 package com.tcgmanager.domain;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /** Basic Energy needs one of the nine basic types; Special Energy needs rules text. */
-public class EnergyValidation implements ValidationStrategy {
-    @Override public boolean validateCard(Card card) { return problems(card).isEmpty(); }
+public class EnergyValidation extends CardValidation<EnergyCard> {
+    public EnergyValidation() {
+        super(EnergyCard.class, "not a Pokemon Energy card");
+    }
 
-    @Override public List<String> problems(Card card) {
-        List<String> p = new ArrayList<>();
-        if (!(Cards.unwrap(card) instanceof EnergyCard e)) {
-            p.add("not a Pokemon Energy card");
-            return p;
-        }
-        CardRules.common(e, p);
+    @Override protected void check(EnergyCard e, List<String> p) {
         if (e.getEnergyKind() == null) {
             p.add("energy kind (Basic or Special) is required");
-            return p;
-        }
-        if (e.getEnergyKind() == EnergyKind.BASIC) {
-            if (CardRules.blank(e.getEnergyType())) {
-                p.add("a Basic Energy needs a type");
-            } else if (!CardRules.BASIC_ENERGY_TYPES.contains(CardRules.norm(e.getEnergyType()))) {
-                p.add("basic energy type must be one of " + CardRules.BASIC_ENERGY_TYPES);
-            }
+        } else if (e.getEnergyKind() == EnergyKind.BASIC) {
+            CardRules.oneOf(e.getEnergyType(), CardRules.BASIC_ENERGY_TYPES, "basic energy type", p);
         } else {
-            if (CardRules.blank(e.getRulesText())) p.add("a Special Energy needs rules text");
+            CardRules.required(e.getRulesText(), "a Special Energy needs rules text", p);
             if (!CardRules.blank(e.getEnergyType())
                     && !CardRules.POKEMON_TYPES.contains(CardRules.norm(e.getEnergyType()))) {
                 p.add("energy type must be one of " + CardRules.POKEMON_TYPES);
             }
         }
-        return p;
     }
 }

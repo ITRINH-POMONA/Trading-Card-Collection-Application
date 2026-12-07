@@ -4,6 +4,8 @@ import java.awt.image.BufferedImage;
 
 /** Marks a 1st Edition printing with a "1ST ED" stamp in the lower left corner. Pixels only (NFR-7). */
 public class FirstEditionDecorator extends CardDecorator {
+    /** Put before the rarity text of a 1st Edition card, e.g. "1st Edition Ultra Rare". */
+    public static final String RARITY_PREFIX = "1st Edition ";
     private static final int BOX = 0x141414;
     private static final int INK = 0xF0D25A;
     private static final String TEXT = "1ST ED";
@@ -20,7 +22,7 @@ public class FirstEditionDecorator extends CardDecorator {
 
     @Override public CardModifier getModifier() { return CardModifier.FIRST_EDITION; }
 
-    @Override protected String decorateRarity(String rarity) { return "1st Edition " + rarity; }
+    @Override protected String decorateRarity(String rarity) { return RARITY_PREFIX + rarity; }
 
     @Override protected BufferedImage applyEffect(BufferedImage image) {
         int w = image.getWidth();

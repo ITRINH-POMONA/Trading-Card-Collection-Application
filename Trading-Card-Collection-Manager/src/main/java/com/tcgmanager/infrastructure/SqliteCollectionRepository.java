@@ -26,6 +26,62 @@ public class SqliteCollectionRepository implements CollectionRepository {
     }
 
     @Override public synchronized Collection load(User user) {
+        Map<String, Integer> q = readAll(user);
+        lastSaved.put(user.getUserId(), new HashMap<>(q));
+        return new Collection(q);
+    }
+
+    /** Writes only the rows that changed since the last save, in one transaction. */
+    @Override public synchronized void save(User user, Collection c) {
+        Map<String, Integer> before = lastSaved.get(user.getUserId());
+        if (before == null) before = readAll(user);
+        Map<String, Integer> now = new HashMap<>();
+        for (CollectionEntry e : c.getEntries()) now.put(e.getCardId(), e.getQuantity());
+        Map<String, Integer> previous = before;
+        try {
+            SqliteTransaction.run(db, "Could not save the collection of " + user.getUsername(), () -> {
+                deleteRemoved(user.getUserId(), previous, now);
+                upsertChanged(user.getUserId(), previous, now);
+            });
+            lastSaved.put(user.getUserId(), now);
+        } catch (DataAccessException e) {
+            lastSaved.remove(user.getUserId());
+            throw e;
+        }
+    }
+
+    private void deleteRemoved(String userId, Map<String, Integer> before, Map<String, Integer> now)
+            throws SQLException {
+        try (PreparedStatement del = db.prepareStatement(
+                "DELETE FROM collection_entries WHERE user_id = ? AND card_id = ?")) {
+            for (String id : before.keySet()) {
+                if (now.containsKey(id)) continue;
+                del.setString(1, userId);
+                del.setString(2, id);
+                del.addBatch();
+            }
+            del.executeBatch();
+        }
+    }
+
+    private void upsertChanged(String userId, Map<String, Integer> before, Map<String, Integer> now)
+            throws SQLException {
+        try (PreparedStatement up = db.prepareStatement(
+                "INSERT INTO collection_entries(user_id, card_id, quantity) VALUES (?, ?, ?) "
+                        + "ON CONFLICT(user_id, card_id) DO UPDATE SET quantity = excluded.quantity")) {
+            for (Map.Entry<String, Integer> e : now.entrySet()) {
+                if (e.getValue().equals(before.get(e.getKey()))) continue;
+                up.setString(1, userId);
+                up.setString(2, e.getKey());
+                up.setInt(3, e.getValue());
+                up.addBatch();
+            }
+            up.executeBatch();
+        }
+    }
+
+    /** Card id to quantity, in the order cards were first added. */
+    private Map<String, Integer> readAll(User user) {
         Map<String, Integer> q = new LinkedHashMap<>();
         try (PreparedStatement p = db.prepareStatement(
                 "SELECT card_id, quantity FROM collection_entries WHERE user_id = ? ORDER BY rowid")) {
@@ -35,65 +91,6 @@ public class SqliteCollectionRepository implements CollectionRepository {
             }
         } catch (SQLException e) {
             throw new DataAccessException("Could not load the collection of " + user.getUsername(), e);
-        }
-        lastSaved.put(user.getUserId(), new HashMap<>(q));
-        return new Collection(q);
-    }
-
-    @Override public synchronized void save(User user, Collection c) {
-        Map<String, Integer> before = lastSaved.get(user.getUserId());
-        if (before == null) before = readAll(user.getUserId());
-        Map<String, Integer> now = new HashMap<>();
-        for (CollectionEntry e : c.getEntries()) now.put(e.getCardId(), e.getQuantity());
-
-        boolean auto = true;
-        try {
-            auto = db.getAutoCommit();
-            db.setAutoCommit(false);
-            try (PreparedStatement del = db.prepareStatement(
-                         "DELETE FROM collection_entries WHERE user_id = ? AND card_id = ?");
-                 PreparedStatement up = db.prepareStatement(
-                         "INSERT INTO collection_entries(user_id, card_id, quantity) VALUES (?, ?, ?) "
-                                 + "ON CONFLICT(user_id, card_id) DO UPDATE SET quantity = excluded.quantity")) {
-                for (String id : before.keySet()) {
-                    if (!now.containsKey(id)) {
-                        del.setString(1, user.getUserId());
-                        del.setString(2, id);
-                        del.addBatch();
-                    }
-                }
-                for (Map.Entry<String, Integer> e : now.entrySet()) {
-                    if (!e.getValue().equals(before.get(e.getKey()))) {
-                        up.setString(1, user.getUserId());
-                        up.setString(2, e.getKey());
-                        up.setInt(3, e.getValue());
-                        up.addBatch();
-                    }
-                }
-                del.executeBatch();
-                up.executeBatch();
-            }
-            db.commit();
-            lastSaved.put(user.getUserId(), now);
-        } catch (SQLException e) {
-            try { db.rollback(); } catch (SQLException ignored) { /* keep the original error */ }
-            lastSaved.remove(user.getUserId());
-            throw new DataAccessException("Could not save the collection of " + user.getUsername(), e);
-        } finally {
-            try { db.setAutoCommit(auto); } catch (SQLException ignored) { /* connection already broken */ }
-        }
-    }
-
-    private Map<String, Integer> readAll(String userId) {
-        Map<String, Integer> q = new HashMap<>();
-        try (PreparedStatement p = db.prepareStatement(
-                "SELECT card_id, quantity FROM collection_entries WHERE user_id = ?")) {
-            p.setString(1, userId);
-            try (ResultSet rs = p.executeQuery()) {
-                while (rs.next()) q.put(rs.getString(1), rs.getInt(2));
-            }
-        } catch (SQLException e) {
-            throw new DataAccessException("Could not read the collection", e);
         }
         return q;
     }

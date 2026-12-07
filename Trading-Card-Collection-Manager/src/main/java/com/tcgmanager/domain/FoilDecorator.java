@@ -9,6 +9,8 @@ import java.awt.image.BufferedImage;
 public class FoilDecorator extends CardDecorator {
     /** Where the bright streak sits on a still image, from 0 (top left) to 1 (bottom right). */
     public static final double DEFAULT_PHASE = 0.35;
+    /** Added to the rarity text of a foil card, e.g. "Ultra Rare (Foil)". */
+    public static final String RARITY_SUFFIX = " (Foil)";
     private static final double RAINBOW_STRENGTH = 0.22;
     private static final double STREAK_STRENGTH = 0.55;
     private static final double STREAK_WIDTH = 0.12;
@@ -17,7 +19,7 @@ public class FoilDecorator extends CardDecorator {
 
     @Override public CardModifier getModifier() { return CardModifier.FOIL; }
 
-    @Override protected String decorateRarity(String rarity) { return rarity + " (Foil)"; }
+    @Override protected String decorateRarity(String rarity) { return rarity + RARITY_SUFFIX; }
 
     @Override protected BufferedImage applyEffect(BufferedImage image) {
         shine(image, DEFAULT_PHASE);

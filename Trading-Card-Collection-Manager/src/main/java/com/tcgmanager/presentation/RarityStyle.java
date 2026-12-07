@@ -1,5 +1,7 @@
 package com.tcgmanager.presentation;
 
+import com.tcgmanager.domain.FirstEditionDecorator;
+import com.tcgmanager.domain.FoilDecorator;
 import com.tcgmanager.domain.RarityRank;
 
 import java.awt.Color;
@@ -32,8 +34,8 @@ public class RarityStyle {
     static String baseRarity(String rarity) {
         if (rarity == null) return null;
         String r = rarity.trim();
-        if (r.startsWith("1st Edition ")) r = r.substring("1st Edition ".length());
-        while (r.endsWith(" (Foil)")) r = r.substring(0, r.length() - " (Foil)".length());
+        if (r.startsWith(FirstEditionDecorator.RARITY_PREFIX)) r = r.substring(FirstEditionDecorator.RARITY_PREFIX.length());
+        while (r.endsWith(FoilDecorator.RARITY_SUFFIX)) r = r.substring(0, r.length() - FoilDecorator.RARITY_SUFFIX.length());
         return r;
     }
 }

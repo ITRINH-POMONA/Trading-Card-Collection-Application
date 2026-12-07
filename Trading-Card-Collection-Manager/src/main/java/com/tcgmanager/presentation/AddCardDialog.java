@@ -24,7 +24,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
-import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
@@ -74,12 +73,7 @@ class AddCardDialog extends JDialog {
         setBox = new JComboBox<>(sets.toArray(new CardSet[0]));
         if (selected != null) setBox.setSelectedItem(selected);
         categoryBox = new JComboBox<>(factory.getCategories().toArray(new CardCategory[0]));
-        categoryBox.setRenderer(new DefaultListCellRenderer() {
-            @Override public java.awt.Component getListCellRendererComponent(javax.swing.JList<?> l, Object v,
-                    int i, boolean s, boolean f) {
-                return super.getListCellRendererComponent(l, v == null ? "" : CardDescriber.pretty(v.toString()), i, s, f);
-            }
-        });
+        categoryBox.setRenderer(SwingSupport.labelRenderer(v -> CardDescriber.pretty(v.toString())));
 
         JPanel common = new JPanel(new GridBagLayout());
         int row = 0;
@@ -209,21 +203,15 @@ class AddCardDialog extends JDialog {
     }
 
     private void chooseImage() {
-        javax.swing.JFileChooser chooser = new javax.swing.JFileChooser();
-        chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("PNG or JPG images", "png", "jpg", "jpeg"));
-        if (chooser.showOpenDialog(this) == javax.swing.JFileChooser.APPROVE_OPTION) {
-            imageFile = chooser.getSelectedFile();
-            imageLabel.setText(imageFile.getName());
-        }
+        SwingSupport.chooseImage(this).ifPresent(file -> {
+            imageFile = file;
+            imageLabel.setText(file.getName());
+        });
     }
 
     private void error(String message) {
         status.setForeground(new Color(0xB0, 0x20, 0x20));
-        status.setText("<html><body style='width:400px'>" + escape(message) + "</body></html>");
-    }
-
-    private static String escape(String s) {
-        return s == null ? "" : s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        status.setText(SwingSupport.wrapped(message, 400));
     }
 
     private static String label(String key) {

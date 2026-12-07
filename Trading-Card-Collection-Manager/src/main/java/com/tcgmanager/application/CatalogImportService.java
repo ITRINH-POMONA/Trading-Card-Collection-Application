@@ -69,9 +69,7 @@ public class CatalogImportService {
     /** FR-16: uploads a card image. The catalog checks type, size and that it decodes. */
     public void uploadImage(String cardId, File file) {
         if (file == null || !file.isFile()) throw new IllegalArgumentException("Choose an image file");
-        if (file.length() > RealCatalog.MAX_IMAGE_BYTES) {
-            throw new IllegalArgumentException("Image is larger than " + RealCatalog.MAX_IMAGE_BYTES / (1024 * 1024) + " MB");
-        }
+        RealCatalog.requireWithinSizeLimit(file.length());
         byte[] data;
         try {
             data = Files.readAllBytes(file.toPath());

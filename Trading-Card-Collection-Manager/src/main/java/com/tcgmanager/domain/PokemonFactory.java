@@ -1,8 +1,6 @@
 package com.tcgmanager.domain;
 
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 /** Pokemon family: categories, builder, set, Creature / Trainer / Energy validators, number sort, card mapper. */
 public class PokemonFactory implements CardGameFactory {
@@ -13,9 +11,7 @@ public class PokemonFactory implements CardGameFactory {
     @Override public List<CardCategory> getCategories() { return PokemonCategories.all(); }
 
     @Override public CardBuilder createCardBuilder(String setId) {
-        Map<CardCategory, ValidationStrategy> validators = new LinkedHashMap<>();
-        for (CardCategory c : getCategories()) validators.put(c, createValidationStrategy(c));
-        return new PokemonCardBuilder(setId, validators);
+        return new PokemonCardBuilder(setId, createValidators());
     }
 
     @Override public CardSet createSet(String setId, String setName, int officialSize) {

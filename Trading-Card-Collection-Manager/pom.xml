@@ -44,6 +44,8 @@
         <artifactId>maven-surefire-plugin</artifactId>
         <version>3.5.2</version>
         <configuration>
+          <!-- sqlite-jdbc loads a native library; JDK 22+ warns unless native access is enabled -->
+          <argLine>--enable-native-access=ALL-UNNAMED</argLine>
           <systemPropertyVariables>
             <java.awt.headless>true</java.awt.headless>
           </systemPropertyVariables>
@@ -63,6 +65,10 @@
               <transformers>
                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
                   <mainClass>com.tcgmanager.App</mainClass>
+                  <manifestEntries>
+                    <!-- lets java -jar load the SQLite native library without a JDK 22+ warning -->
+                    <Enable-Native-Access>ALL-UNNAMED</Enable-Native-Access>
+                  </manifestEntries>
                 </transformer>
               </transformers>
             </configuration>

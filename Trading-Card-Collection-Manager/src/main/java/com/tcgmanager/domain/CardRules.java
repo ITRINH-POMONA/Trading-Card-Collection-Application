@@ -44,23 +44,38 @@ final class CardRules {
         }
     }
 
+    /** A required whole number that cannot be negative, such as ATK or DEF. */
+    static void nonNegative(Integer value, String field, List<String> problems) {
+        if (value == null) {
+            problems.add(field + " is required");
+        } else if (value < 0) {
+            problems.add(field + " cannot be negative");
+        }
+    }
+
+    /** A required text field. */
+    static void required(String value, String message, List<String> problems) {
+        if (blank(value)) problems.add(message);
+    }
+
+    /** A required value that must be one of {@code allowed} (compared case-insensitively). */
+    static void oneOf(String value, Set<String> allowed, String field, List<String> problems) {
+        if (blank(value)) {
+            problems.add(field + " is required");
+        } else if (!allowed.contains(norm(value))) {
+            problems.add(field + " must be one of " + allowed);
+        }
+    }
+
     static void monster(YugiohMonsterCard m, List<String> problems) {
-        if (blank(m.getAttribute())) {
-            problems.add("attribute is required");
-        } else if (!YUGIOH_ATTRIBUTES.contains(norm(m.getAttribute()))) {
-            problems.add("attribute must be one of " + YUGIOH_ATTRIBUTES);
-        }
-        if (blank(m.getMonsterType())) problems.add("monster type is required");
-        if (m.getAtk() == null) {
-            problems.add("ATK is required");
-        } else if (m.getAtk() < 0) {
-            problems.add("ATK cannot be negative");
-        }
+        oneOf(m.getAttribute(), YUGIOH_ATTRIBUTES, "attribute", problems);
+        required(m.getMonsterType(), "monster type is required", problems);
+        nonNegative(m.getAtk(), "ATK", problems);
     }
 
     static void pendulum(PendulumProperties p, List<String> problems) {
         if (p == null) return;
         range(p.getScale(), "pendulum scale", 0, 13, problems);
-        if (blank(p.getPendulumEffect())) problems.add("a Pendulum monster needs pendulum effect text");
+        required(p.getPendulumEffect(), "a Pendulum monster needs pendulum effect text", problems);
     }
 }

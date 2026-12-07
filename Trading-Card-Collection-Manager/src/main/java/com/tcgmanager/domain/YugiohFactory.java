@@ -1,8 +1,6 @@
 package com.tcgmanager.domain;
 
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 /** Yu-Gi-Oh! family: categories, builder, set, the three validators, set-code sort, card mapper. */
 public class YugiohFactory implements CardGameFactory {
@@ -13,9 +11,7 @@ public class YugiohFactory implements CardGameFactory {
     @Override public List<CardCategory> getCategories() { return YugiohCategories.all(); }
 
     @Override public CardBuilder createCardBuilder(String setId) {
-        Map<CardCategory, ValidationStrategy> validators = new LinkedHashMap<>();
-        for (CardCategory c : getCategories()) validators.put(c, createValidationStrategy(c));
-        return new YugiohCardBuilder(setId, validators);
+        return new YugiohCardBuilder(setId, createValidators());
     }
 
     @Override public CardSet createSet(String setId, String setName, int officialSize) {

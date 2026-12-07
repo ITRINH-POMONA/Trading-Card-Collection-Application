@@ -15,6 +15,17 @@ java -jar target/Trading-Card-Collection-Manager.jar
 
 `Trading-Card-Collection-Manager.jar` holds every layer and the SQLite driver (NFR-4). It needs no network.
 
+### Native-access warning (JDK 22 and later)
+
+The SQLite driver loads a native library, and newer JDKs print "A restricted method in java.lang.System
+has been called" unless that is allowed. The project allows it wherever it can:
+
+- `java -jar Trading-Card-Collection-Manager.jar`: the JAR's manifest has `Enable-Native-Access: ALL-UNNAMED`, so no flag is needed.
+- `mvn test` / `mvn package`: Surefire runs the tests with `--enable-native-access=ALL-UNNAMED`.
+- IntelliJ IDEA: use the shared **App** run configuration in `.run/App.run.xml` (it shows up in the run menu),
+  or add `--enable-native-access=ALL-UNNAMED` under Run > Edit Configurations > Modify options > Add VM options.
+- Running the classes directly: `java --enable-native-access=ALL-UNNAMED -cp ... com.tcgmanager.App`.
+
 Data lives in `~/.tcgmanager/` (`cards.db`, `images/`, `session.token`). To use another folder:
 `java -Dtcgmanager.home=/path/to/folder -jar target/Trading-Card-Collection-Manager.jar`.
 
@@ -65,3 +76,6 @@ Every row is validated before anything is written; one bad row rejects the whole
 
 See `docs/DESIGN-NOTES.md` for the choices the diagrams left open, and `docs/TRACEABILITY.md`
 for which tests cover which requirement.
+
+`docs/REFACTORING.md` lists each refactoring, the code smell it removed and its effect on the
+requirements and design.

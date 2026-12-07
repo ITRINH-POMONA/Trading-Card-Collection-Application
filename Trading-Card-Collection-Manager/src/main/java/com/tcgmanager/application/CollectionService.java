@@ -44,16 +44,22 @@ public class CollectionService {
     public void addCard(String cardId) {
         Card card = cardId == null ? null : catalog.findCard(cardId);
         if (card == null) throw new IllegalArgumentException("No card '" + cardId + "' in the catalog");
-        history.push(collection.createMemento());
-        collection.addCard(card.getCardId());
-        repository.save(user, collection);
+        change(() -> collection.addCard(card.getCardId()));
     }
 
     /** Removes one copy. Does nothing when the card is not owned. */
     public void removeCard(String cardId) {
         if (collection.getQuantity(cardId) <= 0) return;
+        change(() -> collection.removeCard(cardId));
+    }
+
+    /**
+     * Every collection change follows the same three steps: snapshot for undo (FR-10),
+     * change, save (NFR-6). Keeping them in one place means no change can skip one.
+     */
+    private void change(Runnable edit) {
         history.push(collection.createMemento());
-        collection.removeCard(cardId);
+        edit.run();
         repository.save(user, collection);
     }
 

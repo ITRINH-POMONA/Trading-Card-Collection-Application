@@ -120,27 +120,42 @@ public class RealCatalog implements Catalog {
     @Override public synchronized void attachImage(String cardId, byte[] data, String fileName) {
         Card card = findCard(cardId);
         if (card == null) throw new IllegalArgumentException("No card '" + cardId + "' in the catalog");
-        String ext = extension(fileName);
-        if (!IMAGE_TYPES.contains(ext)) throw new IllegalArgumentException("Only PNG or JPG images are allowed");
-        if (data == null || data.length == 0) throw new IllegalArgumentException("The image file is empty");
-        if (data.length > MAX_IMAGE_BYTES) {
-            throw new IllegalArgumentException("Image is larger than " + MAX_IMAGE_BYTES / (1024 * 1024) + " MB");
-        }
-        try {
-            if (ImageIO.read(new ByteArrayInputStream(data)) == null) {
-                throw new IllegalArgumentException("The file is not a readable image");
-            }
-        } catch (IOException | RuntimeException e) {
-            if (e instanceof IllegalArgumentException iae) throw iae;
-            throw new IllegalArgumentException("The file is not a readable image");
-        }
+        String ext = checkedImageType(fileName, data);
         BaseCard base = Cards.unwrap(card);
         if (base == null) throw new IllegalArgumentException("This card type cannot hold an image");
         String old = base.getImagePath();
-        String path = images.save(cardId, data, ext.equals("jpeg") ? "jpg" : ext);
+        String path = images.save(cardId, data, ext);
         if (old != null && !old.equals(path)) images.delete(old);
         base.setImagePath(path);
         cardRepository.save(card);
+    }
+
+    /**
+     * The image rules (FR-16): PNG or JPG name, not empty, within the size limit, and the
+     * bytes really decode. Returns the extension to store ("jpeg" is stored as "jpg").
+     */
+    private static String checkedImageType(String fileName, byte[] data) {
+        String ext = extension(fileName);
+        if (!IMAGE_TYPES.contains(ext)) throw new IllegalArgumentException("Only PNG or JPG images are allowed");
+        if (data == null || data.length == 0) throw new IllegalArgumentException("The image file is empty");
+        requireWithinSizeLimit(data.length);
+        if (!decodes(data)) throw new IllegalArgumentException("The file is not a readable image");
+        return ext.equals("jpeg") ? "jpg" : ext;
+    }
+
+    /** Throws IllegalArgumentException when an image is over the size limit. Also used before reading a file. */
+    public static void requireWithinSizeLimit(long bytes) {
+        if (bytes > MAX_IMAGE_BYTES) {
+            throw new IllegalArgumentException("Image is larger than " + MAX_IMAGE_BYTES / (1024 * 1024) + " MB");
+        }
+    }
+
+    private static boolean decodes(byte[] data) {
+        try {
+            return ImageIO.read(new ByteArrayInputStream(data)) != null;
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
     }
 
     /** Loads a game's sets and their cards into memory once. */

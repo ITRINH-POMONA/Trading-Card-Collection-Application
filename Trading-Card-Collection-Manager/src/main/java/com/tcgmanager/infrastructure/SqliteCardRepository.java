@@ -60,55 +60,55 @@ public class SqliteCardRepository implements CardRepository {
         }
     }
 
-    /** Inserts or updates a card; its set is card.getSetId(). */
+    /** Inserts or updates a card and its modifiers in one transaction; its set is card.getSetId(). */
     @Override public synchronized void save(Card card) {
         BaseCard b = Cards.unwrap(card);
         if (b == null) throw new IllegalArgumentException("Only cards built by a game builder can be stored");
         String attributes = FlatJson.write(mappers.mapperFor(card.getGameId()).toAttributes(card));
-        boolean auto = autoCommit();
-        try {
-            db.setAutoCommit(false);
-            try (PreparedStatement p = db.prepareStatement(
-                    "INSERT INTO cards(card_id, set_id, category, name, set_code, number, base_rarity, base_price, "
-                            + "image_path, attributes) VALUES (?,?,?,?,?,?,?,?,?,?) "
-                            + "ON CONFLICT(card_id) DO UPDATE SET set_id = excluded.set_id, category = excluded.category, "
-                            + "name = excluded.name, set_code = excluded.set_code, number = excluded.number, "
-                            + "base_rarity = excluded.base_rarity, base_price = excluded.base_price, "
-                            + "image_path = excluded.image_path, attributes = excluded.attributes")) {
-                p.setString(1, b.getCardId());
-                p.setString(2, b.getSetId());
-                p.setString(3, b.getCategory().getCode());
-                p.setString(4, b.getName());
-                p.setString(5, b.getSetCode());
-                p.setString(6, b.getNumber());
-                p.setString(7, b.getRarity());
-                p.setDouble(8, b.getPrice());
-                if (b.getImagePath() == null) p.setNull(9, Types.VARCHAR);
-                else p.setString(9, b.getImagePath());
-                p.setString(10, attributes);
-                p.executeUpdate();
+        SqliteTransaction.run(db, "Could not save card " + b.getCardId(), () -> {
+            writeRow(b, attributes);
+            writeModifiers(b.getCardId(), Cards.modifiersOf(card));
+        });
+    }
+
+    private void writeRow(BaseCard b, String attributes) throws SQLException {
+        try (PreparedStatement p = db.prepareStatement(
+                "INSERT INTO cards(card_id, set_id, category, name, set_code, number, base_rarity, base_price, "
+                        + "image_path, attributes) VALUES (?,?,?,?,?,?,?,?,?,?) "
+                        + "ON CONFLICT(card_id) DO UPDATE SET set_id = excluded.set_id, category = excluded.category, "
+                        + "name = excluded.name, set_code = excluded.set_code, number = excluded.number, "
+                        + "base_rarity = excluded.base_rarity, base_price = excluded.base_price, "
+                        + "image_path = excluded.image_path, attributes = excluded.attributes")) {
+            p.setString(1, b.getCardId());
+            p.setString(2, b.getSetId());
+            p.setString(3, b.getCategory().getCode());
+            p.setString(4, b.getName());
+            p.setString(5, b.getSetCode());
+            p.setString(6, b.getNumber());
+            p.setString(7, b.getRarity());
+            p.setDouble(8, b.getPrice());
+            if (b.getImagePath() == null) p.setNull(9, Types.VARCHAR);
+            else p.setString(9, b.getImagePath());
+            p.setString(10, attributes);
+            p.executeUpdate();
+        }
+    }
+
+    /** Replaces the card's modifiers, keeping their order (innermost decorator first). */
+    private void writeModifiers(String cardId, List<CardModifier> mods) throws SQLException {
+        try (PreparedStatement d = db.prepareStatement("DELETE FROM card_modifiers WHERE card_id = ?")) {
+            d.setString(1, cardId);
+            d.executeUpdate();
+        }
+        try (PreparedStatement m = db.prepareStatement(
+                "INSERT INTO card_modifiers(card_id, position, modifier) VALUES (?, ?, ?)")) {
+            for (int i = 0; i < mods.size(); i++) {
+                m.setString(1, cardId);
+                m.setInt(2, i);
+                m.setString(3, mods.get(i).name());
+                m.addBatch();
             }
-            try (PreparedStatement d = db.prepareStatement("DELETE FROM card_modifiers WHERE card_id = ?")) {
-                d.setString(1, b.getCardId());
-                d.executeUpdate();
-            }
-            List<CardModifier> mods = Cards.modifiersOf(card);
-            try (PreparedStatement m = db.prepareStatement(
-                    "INSERT INTO card_modifiers(card_id, position, modifier) VALUES (?, ?, ?)")) {
-                for (int i = 0; i < mods.size(); i++) {
-                    m.setString(1, b.getCardId());
-                    m.setInt(2, i);
-                    m.setString(3, mods.get(i).name());
-                    m.addBatch();
-                }
-                m.executeBatch();
-            }
-            db.commit();
-        } catch (SQLException e) {
-            rollback();
-            throw new DataAccessException("Could not save card " + b.getCardId(), e);
-        } finally {
-            restore(auto);
+            m.executeBatch();
         }
     }
 
@@ -133,17 +133,5 @@ public class SqliteCardRepository implements CardRepository {
             }
         }
         return mods;
-    }
-
-    private boolean autoCommit() {
-        try { return db.getAutoCommit(); } catch (SQLException e) { return true; }
-    }
-
-    private void rollback() {
-        try { db.rollback(); } catch (SQLException ignored) { /* keep the original error */ }
-    }
-
-    private void restore(boolean auto) {
-        try { db.setAutoCommit(auto); } catch (SQLException ignored) { /* connection already broken */ }
     }
 }

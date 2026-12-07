@@ -1,6 +1,8 @@
 package com.tcgmanager.domain;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Abstract Factory: everything one game needs, created as a matching family.
@@ -21,4 +23,11 @@ public interface CardGameFactory {
     SortStrategy defaultSortStrategy();
     CompletionStrategy createCompletionStrategy();
     CardMapper createCardMapper();
+
+    /** One validation strategy per category of this game, for the game's builder. */
+    default Map<CardCategory, ValidationStrategy> createValidators() {
+        Map<CardCategory, ValidationStrategy> validators = new LinkedHashMap<>();
+        for (CardCategory c : getCategories()) validators.put(c, createValidationStrategy(c));
+        return validators;
+    }
 }

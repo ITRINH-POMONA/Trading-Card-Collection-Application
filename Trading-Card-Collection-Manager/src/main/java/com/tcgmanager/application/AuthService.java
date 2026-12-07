@@ -6,8 +6,6 @@ import com.tcgmanager.infrastructure.DeviceSessionStore;
 import com.tcgmanager.infrastructure.SessionTokenRepository;
 import com.tcgmanager.infrastructure.UserRepository;
 
-import java.security.SecureRandom;
-import java.util.Base64;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -26,7 +24,6 @@ public class AuthService {
     private final DeviceSessionStore deviceStore;
     private final SessionTokenRepository tokenRepository;
     private final SessionTokens tokens;
-    private final SecureRandom random = new SecureRandom();
     private Session current;
 
     public AuthService(UserRepository users, PasswordHasher hasher, DeviceSessionStore deviceStore,
@@ -44,9 +41,7 @@ public class AuthService {
         if (!USERNAME.matcher(name).matches()) {
             throw new IllegalArgumentException("Username must be 3-32 letters, digits, '.', '_' or '-'");
         }
-        if (password == null || password.length() < MIN_PASSWORD_LENGTH) {
-            throw new IllegalArgumentException("Password must be at least " + MIN_PASSWORD_LENGTH + " characters");
-        }
+        requireValidPassword(password);
         if (users.findByUsername(name) != null) {
             throw new IllegalArgumentException("Username '" + name + "' is already taken");
         }
@@ -105,18 +100,16 @@ public class AuthService {
      */
     public boolean ensureMaintainerSeeded(String username, String password) {
         if (users.findByUsername(username) != null) return false;
-        if (password == null || password.length() < MIN_PASSWORD_LENGTH) {
-            throw new IllegalArgumentException("Password must be at least " + MIN_PASSWORD_LENGTH + " characters");
-        }
+        requireValidPassword(password);
         users.save(new User(UUID.randomUUID().toString(), username, hasher.hash(password), Role.MAINTAINER));
         return true;
     }
 
-    /** A random password, for scripted setups. */
-    public String generatePassword() {
-        byte[] b = new byte[12];
-        random.nextBytes(b);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(b);
+    /** The one password rule, shared by registration and the first-boot maintainer. */
+    private static void requireValidPassword(String password) {
+        if (password == null || password.length() < MIN_PASSWORD_LENGTH) {
+            throw new IllegalArgumentException("Password must be at least " + MIN_PASSWORD_LENGTH + " characters");
+        }
     }
 
     private void forgetDevice() {

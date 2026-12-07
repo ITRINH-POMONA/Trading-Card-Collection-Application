@@ -4,7 +4,6 @@ import com.tcgmanager.application.AuthService;
 import com.tcgmanager.application.CatalogImportService;
 import com.tcgmanager.application.CollectionService;
 import com.tcgmanager.application.Session;
-import com.tcgmanager.application.SetImport;
 import com.tcgmanager.domain.Card;
 import com.tcgmanager.domain.CardGameFactory;
 import com.tcgmanager.domain.CardSet;
@@ -20,39 +19,29 @@ import com.tcgmanager.domain.SortStrategy;
 import com.tcgmanager.domain.ValueSort;
 
 import java.awt.BorderLayout;
-import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.io.File;
-import java.io.IOException;
 import java.util.List;
 import javax.swing.BorderFactory;
-import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
-import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JList;
-import javax.swing.JMenu;
-import javax.swing.JMenuBar;
-import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
-import javax.swing.JTextField;
 import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
 import javax.swing.Timer;
 import javax.swing.WindowConstants;
-import javax.swing.filechooser.FileNameExtensionFilter;
 
 /**
  * The main window (FR-17 to FR-19, FR-8 to FR-10). It is an Observer of the collection,
@@ -98,7 +87,7 @@ public class CollectionGUI extends JFrame implements CollectionListener {
         setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
 
         buildLayout();
-        if (session.getRole() == Role.MAINTAINER) setJMenuBar(buildMaintainerMenu());
+        if (session.getRole() == Role.MAINTAINER) setJMenuBar(new MaintainerMenu(this, service, importService).build());
 
         service.getCollection().attach(this);
         for (CardGameFactory f : service.getRegistry().getFactories()) gameBox.addItem(f);
@@ -118,9 +107,9 @@ public class CollectionGUI extends JFrame implements CollectionListener {
     // ---------------------------------------------------------------- layout
 
     private void buildLayout() {
-        gameBox.setRenderer(labelRenderer(v -> ((CardGameFactory) v).getDisplayName()));
-        sortBox.setRenderer(labelRenderer(v -> ((SortStrategy) v).label()));
-        completionBox.setRenderer(labelRenderer(v -> ((CompletionStrategy) v).label()));
+        gameBox.setRenderer(SwingSupport.labelRenderer(v -> ((CardGameFactory) v).getDisplayName()));
+        sortBox.setRenderer(SwingSupport.labelRenderer(v -> ((SortStrategy) v).label()));
+        completionBox.setRenderer(SwingSupport.labelRenderer(v -> ((CompletionStrategy) v).label()));
         gameBox.addActionListener(e -> {
             if (!updatingCombos) selectGame((CardGameFactory) gameBox.getSelectedItem());
         });
@@ -162,7 +151,7 @@ public class CollectionGUI extends JFrame implements CollectionListener {
         north.add(right, BorderLayout.EAST);
 
         setList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        setList.setCellRenderer(labelRenderer(v -> ((CardSet) v).getSetName() + "  (" + ((CardSet) v).getSetId() + ")"));
+        setList.setCellRenderer(SwingSupport.labelRenderer(v -> ((CardSet) v).getSetName() + "  (" + ((CardSet) v).getSetId() + ")"));
         setList.addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
                 refreshBrowse();
@@ -233,26 +222,6 @@ public class CollectionGUI extends JFrame implements CollectionListener {
         });
     }
 
-    private JMenuBar buildMaintainerMenu() {
-        JMenu catalog = new JMenu("Catalog");
-        JMenuItem addSet = new JMenuItem("Add set…");
-        addSet.addActionListener(e -> doAddSet());
-        JMenuItem addCard = new JMenuItem("Add card…");
-        addCard.addActionListener(e -> doAddCard());
-        JMenuItem upload = new JMenuItem("Upload image for selected card…");
-        upload.addActionListener(e -> doUploadImage());
-        JMenuItem importCsv = new JMenuItem("Import set from CSV…");
-        importCsv.addActionListener(e -> doImportCsv());
-        catalog.add(addSet);
-        catalog.add(addCard);
-        catalog.add(upload);
-        catalog.addSeparator();
-        catalog.add(importCsv);
-        JMenuBar bar = new JMenuBar();
-        bar.add(catalog);
-        return bar;
-    }
-
     // ---------------------------------------------------------------- observer
 
     /** Observer: the collection changed (add, remove or undo), so redraw what depends on it. */
@@ -291,7 +260,7 @@ public class CollectionGUI extends JFrame implements CollectionListener {
         refreshOwned();
     }
 
-    private void refreshSets(String selectId) {
+    void refreshSets(String selectId) {
         List<CardSet> sets = service.getSets();
         setList.setListData(sets.toArray(new CardSet[0]));
         int idx = 0;
@@ -303,7 +272,7 @@ public class CollectionGUI extends JFrame implements CollectionListener {
         refreshProgress();
     }
 
-    private void refreshBrowse() {
+    void refreshBrowse() {
         CardSet set = setList.getSelectedValue();
         String keep = browseList.getSelectedValue() == null ? null : browseList.getSelectedValue().getCardId();
         browseModel.setCards(set == null ? List.of() : view.display(service.getCatalog().findBySet(set.getSetId())));
@@ -320,7 +289,7 @@ public class CollectionGUI extends JFrame implements CollectionListener {
         summary.setText("   " + owned.size() + " different cards, " + copies + " copies");
     }
 
-    private void refreshProgress() {
+    void refreshProgress() {
         CardSet set = setList.getSelectedValue();
         if (set == null) {
             progress.setValue(0);
@@ -376,111 +345,41 @@ public class CollectionGUI extends JFrame implements CollectionListener {
         onLogout.run();
     }
 
-    // ---------------------------------------------------------------- maintainer actions
+    // ---------------------------------------------------------------- hooks for MaintainerMenu
 
-    private void doAddSet() {
-        CardGameFactory f = service.getActiveFactory();
-        JTextField id = new JTextField(12);
-        JTextField name = new JTextField(24);
-        JTextField size = new JTextField(6);
-        JPanel p = new JPanel(new java.awt.GridLayout(0, 2, 6, 6));
-        p.add(new JLabel("Set id (e.g. LOB, BS)"));
-        p.add(id);
-        p.add(new JLabel("Set name"));
-        p.add(name);
-        p.add(new JLabel("Official size"));
-        p.add(size);
-        int r = JOptionPane.showConfirmDialog(this, p, "Add a " + f.getDisplayName() + " set",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        if (r != JOptionPane.OK_OPTION) return;
-        run(() -> {
-            int n;
-            try {
-                n = Integer.parseInt(size.getText().trim());
-            } catch (NumberFormatException ex) {
-                throw new IllegalArgumentException("Official size must be a whole number");
-            }
-            CardSet set = importService.addSet(f.getGameId(), id.getText(), name.getText(), n);
-            refreshSets(set.getSetId());
-        });
+    /** The set chosen in the set list, or null. */
+    CardSet selectedSet() {
+        return setList.getSelectedValue();
     }
 
-    private void doAddCard() {
-        List<CardSet> sets = service.getSets();
-        if (sets.isEmpty()) {
-            info("Add a set first: every card must belong to a set.");
-            return;
-        }
-        new AddCardDialog(this, service.getActiveFactory(), sets, setList.getSelectedValue(), importService,
-                card -> refreshBrowse()).setVisible(true);
-        refreshProgress();
+    /** The card chosen on the visible tab, or null. */
+    Card selectedCard() {
+        return tabs.getSelectedIndex() == 0 ? browseList.getSelectedValue() : ownedList.getSelectedValue();
     }
 
-    private void doUploadImage() {
-        Card card = tabs.getSelectedIndex() == 0 ? browseList.getSelectedValue() : ownedList.getSelectedValue();
-        if (card == null) {
-            info("Choose the card the image belongs to first.");
-            return;
-        }
-        JFileChooser chooser = new JFileChooser();
-        chooser.setFileFilter(new FileNameExtensionFilter("PNG or JPG images", "png", "jpg", "jpeg"));
-        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
-        File file = chooser.getSelectedFile();
-        run(() -> {
-            importService.uploadImage(card.getCardId(), file);
-            thumbs.invalidate(card.getCardId());
-            browseList.repaint();
-            ownedList.repaint();
-        });
-    }
-
-    private void doImportCsv() {
-        JFileChooser chooser = new JFileChooser();
-        chooser.setFileFilter(new FileNameExtensionFilter("CSV files", "csv"));
-        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
-        run(() -> {
-            SetImport source;
-            try {
-                source = SetImport.fromCsv(chooser.getSelectedFile().toPath());
-            } catch (IOException ex) {
-                throw new IllegalArgumentException("Could not read the file: " + ex.getMessage());
-            }
-            CardSet set = source.importInto(importService, service.getActiveGameId());
-            refreshSets(set.getSetId());
-            info("Imported " + set.getCards().size() + " cards into " + set.getSetName() + ".");
-        });
+    /** A card's image changed: drop its cached thumbnail and redraw both lists. */
+    void imageChanged(String cardId) {
+        thumbs.invalidate(cardId);
+        browseList.repaint();
+        ownedList.repaint();
     }
 
     // ---------------------------------------------------------------- helpers
 
-    private void run(Runnable action) {
+    /** Runs a user action and shows a refused or failed action as a dialog instead of a stack trace. */
+    void run(Runnable action) {
         try {
             action.run();
         } catch (SecurityException | IllegalArgumentException | IllegalStateException ex) {
-            JOptionPane.showMessageDialog(this, wrap(ex.getMessage()), "Not done", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(this, SwingSupport.wrapped(ex.getMessage(), 420), "Not done",
+                    JOptionPane.WARNING_MESSAGE);
         } catch (RuntimeException ex) {
-            JOptionPane.showMessageDialog(this, wrap("Something went wrong: " + ex.getMessage()), "Error",
-                    JOptionPane.ERROR_MESSAGE);
+            JOptionPane.showMessageDialog(this, SwingSupport.wrapped("Something went wrong: " + ex.getMessage(), 420),
+                    "Error", JOptionPane.ERROR_MESSAGE);
         }
     }
 
-    private void info(String message) {
+    void info(String message) {
         JOptionPane.showMessageDialog(this, message);
     }
-
-    private static String wrap(String s) {
-        String safe = s == null ? "" : s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
-        return "<html><body style='width:420px'>" + safe + "</body></html>";
-    }
-
-    private static DefaultListCellRenderer labelRenderer(java.util.function.Function<Object, String> text) {
-        return new DefaultListCellRenderer() {
-            @Override public Component getListCellRendererComponent(JList<?> list, Object value, int index,
-                                                                    boolean selected, boolean focus) {
-                return super.getListCellRendererComponent(list, value == null ? "" : text.apply(value),
-                        index, selected, focus);
-            }
-        };
-    }
-
 }
