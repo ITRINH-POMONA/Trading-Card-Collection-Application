@@ -1,4 +1,4 @@
-@startuml SeqAddCard
+@startuml AddCard_SD
 title Sequence - Collector Adds a Card (request to response)
 
 skinparam shadowing false

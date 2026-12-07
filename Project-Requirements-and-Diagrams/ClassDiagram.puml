@@ -1,5 +1,5 @@
-@startuml
-title Trading Card Collection Manager - Class Diagram 
+@startuml Class Diagram
+title Trading Card Collection Application - Class Diagram 
 
 skinparam classAttributeIconSize 0
 skinparam shadowing false

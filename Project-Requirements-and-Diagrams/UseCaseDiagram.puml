@@ -1,4 +1,4 @@
-@startuml
+@startuml Use Case Diagram
 title Trading Card Collection Manager
 
 skinparam classAttributeIconSize 0

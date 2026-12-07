@@ -1,4 +1,4 @@
-@startuml Deployment
+@startuml Deployment Diagram
 title Deployment - Single Computer
 
 skinparam shadowing false

@@ -1,4 +1,4 @@
-@startuml SeqLogin
+@startuml Login SD
 title Sequence - Launch, Login, Remembered Device, Logout
 
 skinparam shadowing false

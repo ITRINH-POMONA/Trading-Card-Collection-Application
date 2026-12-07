@@ -1,4 +1,4 @@
-@startuml ERD
+@startuml Entity Relationship Diagram
 title Data Model - SQLite
 
 skinparam shadowing false
