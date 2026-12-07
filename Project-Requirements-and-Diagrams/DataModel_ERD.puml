@@ -1,5 +1,5 @@
 @startuml Entity Relationship Diagram
-title Data Model - SQLite
+title Data Model - SQLite (v2)
 
 skinparam shadowing false
 hide circle
@@ -21,7 +21,7 @@ entity games {
 entity card_sets {
     * set_id : TEXT <<PK>>
     --
-    * game_id : TEXT <<FK>>
+    * game_id : TEXT <<FK, NOT NULL>>
     * name : TEXT
     * official_size : INTEGER
 }
@@ -37,14 +37,7 @@ entity cards {
     * base_rarity : TEXT
     * base_price : REAL
     image_path : TEXT
-    ..subtype columns (nullable)..
-    atk, def, level_or_rank, link_rating
-    extra_deck_type, attribute, monster_type
-    pendulum_scale, pendulum_effect
-    card_effect, flavor_text
-    spell_trap_kind, subtype
-    hp, energy_type, stage, retreat_cost
-    trainer_type, energy_kind, rules_text
+    * attributes : TEXT <<JSON>>
 }
 
 entity card_modifiers {
@@ -61,10 +54,11 @@ entity collection_entries {
     * quantity : INTEGER
 }
 
-entity device_session {
-    * token : TEXT <<PK>>
+entity session_tokens {
+    * token_hash : TEXT <<PK>>
     --
     * user_id : TEXT <<FK>>
+    * created_at : TEXT
 }
 
 games ||--o{ card_sets
@@ -72,12 +66,29 @@ card_sets ||--o{ cards
 cards ||--o{ card_modifiers
 users ||--o{ collection_entries
 cards ||--o{ collection_entries
-users ||--o| device_session
+users ||--o{ session_tokens
 
 note bottom of cards
-  Single-table mapping for card subtypes: one row per
-  printing, with the columns for other categories left
-  NULL. Modifiers (FOIL, FIRST_EDITION) are stored as
+  v3 (NFR-1): common fields are columns; every
+  game-specific field (ATK, DEF, HP, stage, ...) is
+  stored in the attributes JSON column, written and
+  read by that game's CardMapper. Adding a game
+  never changes this table. category holds the
+  CardCategory code, e.g. "MAIN_DECK_MONSTER".
+  Modifiers (FOIL, FIRST_EDITION) are stored as
   data and wrapped as decorators when the card loads.
+end note
+
+note bottom of session_tokens
+  v3 (FR-2, FR-3, A-3): only a SHA-256 hash of the
+  remembered-login token is stored here. The raw
+  token lives only in the device session file.
+  Logout deletes both. games rows are written from
+  GameRegistry at start-up.
+end note
+
+note top of users
+  Every connection runs
+  PRAGMA foreign_keys = ON (NFR-6).
 end note
 @enduml

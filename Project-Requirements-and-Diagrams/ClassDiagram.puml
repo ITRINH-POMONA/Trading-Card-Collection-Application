@@ -1,5 +1,5 @@
 @startuml Class Diagram
-title Trading Card Collection Application - Class Diagram 
+title Trading Card Collection Manager (v3)
 
 skinparam classAttributeIconSize 0
 skinparam shadowing false
@@ -17,8 +17,9 @@ enum Role {
 }
 
 class User {
+    - userId : String
     - username : String
-    - deviceId : String
+    - passwordHash : String
     - role : Role
 }
 
@@ -33,6 +34,8 @@ User "1" --> "1..*" Collection : owns
 
 interface Card <<Decorator: Component>> {
     + getCardId() : String
+    + getSetId() : String
+    + getGameId() : String
     + getName() : String
     + getSetCode() : String
     + getNumber() : String
@@ -43,17 +46,37 @@ interface Card <<Decorator: Component>> {
     + applyVisuals(image : BufferedImage) : BufferedImage
 }
 
-enum CardCategory {
-    MAIN_DECK_MONSTER
-    EXTRA_DECK_MONSTER
-    SPELL_TRAP
-    POKEMON
-    TRAINER
-    ENERGY
+' v3 (NFR-1): CardCategory is a value object, not a closed
+' enum. Each game declares its own categories in its own
+' class, so adding a game never edits CardCategory.
+class CardCategory <<value object>> {
+    - gameId : String
+    - code : String
+    + {static} of(gameId : String, code : String) : CardCategory
+    + getGameId() : String
+    + getCode() : String
+    + equals(o : Object) : boolean
 }
+
+class YugiohCategories {
+    + {static} MAIN_DECK_MONSTER : CardCategory
+    + {static} EXTRA_DECK_MONSTER : CardCategory
+    + {static} SPELL_TRAP : CardCategory
+}
+
+class PokemonCategories {
+    + {static} POKEMON : CardCategory
+    + {static} TRAINER : CardCategory
+    + {static} ENERGY : CardCategory
+}
+
+YugiohCategories ..> CardCategory : declares
+PokemonCategories ..> CardCategory : declares
 
 abstract class BaseCard <<Decorator: Concrete Component>> {
     # cardId : String
+    # setId : String {not null}
+    # category : CardCategory
     # name : String
     # setCode : String
     # number : String
@@ -193,11 +216,22 @@ CardDecorator <|-- FirstEditionDecorator
 
 abstract class CardSet {
     - setId : String
+    - gameId : String {not null}
     - setName : String
     - officialSize : int
+    + getSetId() : String
+    + getGameId() : String
     + addCard(card : Card)
     + getCards() : List<Card>
 }
+
+note right of CardSet
+  v3: a set knows its game, and every card
+  knows its set (getSetId), so FR-14 and
+  NFR-6 hold in the domain as well as in
+  the database. CardSet.addCard() rejects a
+  card whose setId or gameId does not match.
+end note
 
 class YugiohSet
 class PokemonSet
@@ -211,8 +245,12 @@ CardSet "1" o-- "*" Card : contains
 ' =====================================================
 
 interface CardGameFactory <<Abstract Factory>> {
-    + createCardBuilder() : CardBuilder
-    + createSet() : CardSet
+    + getGameId() : String
+    + getDisplayName() : String
+    + getCategories() : List<CardCategory>
+    + createCardBuilder(setId : String) : CardBuilder
+    + createSet(setId : String, name : String, officialSize : int) : CardSet
+    + createCardMapper() : CardMapper
     + createValidationStrategy(category : CardCategory) : ValidationStrategy
     + defaultSortStrategy() : SortStrategy
     + createCompletionStrategy() : CompletionStrategy
@@ -229,10 +267,12 @@ CardGameFactory ..> CardSet : creates
 CardGameFactory ..> ValidationStrategy : creates
 CardGameFactory ..> SortStrategy : creates
 CardGameFactory ..> CompletionStrategy : creates
+CardGameFactory ..> CardMapper : creates
 
 note bottom of YugiohFactory
   Yu-Gi-Oh! family:
-  YugiohCardBuilder, YugiohSet,
+  YugiohCategories, YugiohCardBuilder,
+  YugiohSet, YugiohCardMapper,
   MainDeckMonster / ExtraDeckMonster /
   SpellTrap validators (by category),
   YugiohSetCodeSort, BaseSetCompletion
@@ -240,7 +280,8 @@ end note
 
 note bottom of PokemonFactory
   Pokemon family:
-  PokemonCardBuilder, PokemonSet,
+  PokemonCategories, PokemonCardBuilder,
+  PokemonSet, PokemonCardMapper,
   Creature / Trainer / Energy
   validators (by category),
   PokemonNumberSort, BaseSetCompletion
@@ -255,6 +296,8 @@ end note
 abstract class CardBuilder <<Builder>> {
     # validators : Map<CardCategory, ValidationStrategy>
     # category : CardCategory
+    # setId : String
+    + CardBuilder(setId : String)
     + setCategory(c : CardCategory) : CardBuilder
     + setCardId(id : String) : CardBuilder
     + setName(name : String) : CardBuilder
@@ -292,12 +335,54 @@ CardBuilder ..> Card : builds
 CardBuilder o-- ValidationStrategy : one per category
 
 note right of CardBuilder
+  The factory creates the builder with the
+  setId already fixed, so no card can be
+  built without a set (FR-14).
   build() picks the concrete subtype from
   the category, then validates it with
   validators.get(category). Invalid or
   missing fields (e.g. a Spell with ATK,
   a Link monster with DEF) fail here.
 end note
+
+' =====================================================
+' CARD MAPPER  (v3, NFR-1)
+' Each game converts its own subtype fields to and from
+' a flat attribute map. The repository stores that map
+' as one JSON column, so the cards table and
+' SqliteCardRepository never change when a game is added.
+' No SQL here (NFR-7).
+' =====================================================
+
+interface CardMapper {
+    + toAttributes(card : Card) : Map<String, String>
+    + fromRecord(common : CardRecord, attributes : Map<String, String>) : Card
+}
+
+class CardRecord <<value object>> {
+    + cardId : String
+    + setId : String
+    + category : CardCategory
+    + name : String
+    + setCode : String
+    + number : String
+    + baseRarity : String
+    + basePrice : double
+    + imagePath : String
+}
+
+class YugiohCardMapper
+class PokemonCardMapper
+
+' Domain-side lookup so infrastructure never
+' depends on the application layer.
+interface CardMapperLookup {
+    + mapperFor(gameId : String) : CardMapper
+}
+
+CardMapper <|.. YugiohCardMapper
+CardMapper <|.. PokemonCardMapper
+CardMapper ..> CardRecord
 
 ' =====================================================
 ' STRATEGY  (game- and user-selectable algorithms)
@@ -483,6 +568,7 @@ Subject ..> CollectionEvent
 
 interface CatalogReader {
     + getSets(gameId : String) : List<CardSet>
+    + findSet(setId : String) : CardSet
     + findBySet(setId : String) : List<Card>
     + findCard(cardId : String) : Card
     + loadImage(cardId : String) : byte[]
@@ -520,6 +606,15 @@ note right of CatalogProxy
   unless role == MAINTAINER.
 end note
 
+note bottom of RealCatalog
+  addSet(): set and gameId must be non-null
+  (games FK rejects unknown games).
+  addCard(setId, card): the set must exist,
+  card.getSetId() must equal setId, and the
+  card's game must match the set's game;
+  otherwise IllegalArgumentException.
+end note
+
 ' =====================================================
 ' SERVICE LAYER  (Facade for the GUI; not counted
 ' toward the seven patterns)
@@ -533,14 +628,20 @@ class CollectionService {
 }
 
 class CatalogImportService {
-    + importSet(source, factory : CardGameFactory)
+    + addSet(gameId : String, setId : String, name : String, officialSize : int) : CardSet
+    + newCardBuilder(setId : String) : CardBuilder
+    + addCard(card : Card)
     + uploadImage(cardId : String, file : File)
 }
 
 note bottom of CatalogImportService
-  Maintainer-side only. Uses the game's
-  factory to get a builder, builds cards,
-  and writes them via CatalogWriter.
+  Maintainer-side only. addSet() rejects a
+  gameId that GameRegistry does not support
+  (FR-11, A-6). newCardBuilder()
+  looks up the set, finds its game in the
+  GameRegistry, and returns that game's
+  builder with the setId fixed. Writes go
+  through CatalogWriter (the proxy).
   Also handles maintainer image uploads.
 end note
 
@@ -550,20 +651,36 @@ CollectionGUI --> CollectionView : displays through
 CollectionService --> Collection
 CollectionService --> CollectionHistory : push before change
 CollectionService --> CatalogReader : lookup cards
-CollectionService --> CardGameFactory : active game
+CollectionService --> GameRegistry : active game
 CollectionService --> CollectionRepository
 
-CatalogImportService --> CardGameFactory
+CatalogImportService --> GameRegistry : picks game, checks support
 CatalogImportService --> CatalogWriter
+CatalogImportService --> CatalogReader : finds set
 
 ' =====================================================
 ' PERSISTENCE  (plain architecture, not a counted pattern)
 ' =====================================================
 
 interface CardRepository {
+    + findById(cardId : String) : Card
     + findBySet(setId : String) : List<Card>
     + save(card : Card)
 }
+
+interface SetRepository {
+    + findById(setId : String) : CardSet
+    + findByGame(gameId : String) : List<CardSet>
+    + save(set : CardSet)
+}
+
+note right of CardRepository
+  save(card) takes the set from
+  card.getSetId(). Common fields go in
+  columns; game-specific fields go in the
+  attributes JSON column via the game's
+  CardMapper (found through GameRegistry).
+end note
 
 interface CollectionRepository {
     + load(user : User) : Collection
@@ -571,11 +688,16 @@ interface CollectionRepository {
 }
 
 class SqliteCardRepository
+class SqliteSetRepository
 class SqliteCollectionRepository
 
 CardRepository <|.. SqliteCardRepository
+SetRepository <|.. SqliteSetRepository
+SqliteCardRepository --> CardMapperLookup : finds mapper by gameId
+SqliteCardRepository ..> CardMapper
 CollectionRepository <|.. SqliteCollectionRepository
 RealCatalog --> CardRepository
+RealCatalog --> SetRepository
 
 interface ImageStore {
     + save(cardId : String, data : byte[], ext : String) : String
@@ -597,5 +719,137 @@ note right of ImageStore
   size limit, and that the file decodes, then saves
   the file and updates the card's imagePath.
 end note
+
+' =====================================================
+' GAME REGISTRY  (the list of supported games)
+' The maintainer can only pick a game that has a factory
+' registered here; supporting a new game = new factory +
+' one registration line.
+' =====================================================
+
+class GameRegistry {
+    - factories : Map<String, CardGameFactory>
+    + register(f : CardGameFactory)
+    + getSupportedGames() : List<String>
+    + getFactory(gameId : String) : CardGameFactory
+    + isSupported(gameId : String) : boolean
+    + mapperFor(gameId : String) : CardMapper
+}
+
+note right of GameRegistry
+  The only line that changes for a new game:
+  registry.register(new MagicFactory());
+  All other new code is new classes (NFR-1).
+end note
+
+GameRegistry o-- CardGameFactory : registers
+CardMapperLookup <|.. GameRegistry
+
+' =====================================================
+' AUTHENTICATION & SESSION  (local, per-device)
+' Passwords are stored as salted hashes. The device keeps
+' only a session token, never a password.
+' =====================================================
+
+class AuthService {
+    + register(username : String, password : String) : User
+    + login(username : String, password : String, remember : boolean) : Session
+    + resumeSession() : Session
+    + logout()
+}
+
+class Session {
+    - user : User
+    + getUser() : User
+    + getRole() : Role
+}
+
+class PasswordHasher {
+    + hash(password : String) : String
+    + verify(password : String, hash : String) : boolean
+}
+
+interface UserRepository {
+    + findById(userId : String) : User
+    + findByUsername(username : String) : User
+    + save(user : User)
+}
+
+' v3: the device file holds only the raw token. The
+' database holds only a hash of it, mapped to the user.
+interface DeviceSessionStore {
+    + save(token : String)
+    + load() : Optional<String>
+    + clear()
+}
+
+interface SessionTokenRepository {
+    + save(tokenHash : String, userId : String)
+    + findUserId(tokenHash : String) : Optional<String>
+    + delete(tokenHash : String)
+}
+
+class SessionTokens {
+    + generate() : String
+    + hash(token : String) : String
+}
+
+note bottom of SessionTokens
+  generate(): 32 random bytes from
+  SecureRandom, Base64 URL encoded.
+  hash(): SHA-256, hex. A copied database
+  alone cannot be used to log in.
+end note
+
+class SqliteUserRepository
+class SqliteSessionTokenRepository
+class LocalDeviceSessionStore {
+    - sessionFile : Path
+}
+
+class LoginScreen
+
+LoginScreen --> AuthService : login / register
+CollectionGUI --> AuthService : logout
+AuthService ..> Session : creates
+AuthService --> UserRepository
+AuthService --> PasswordHasher
+AuthService --> DeviceSessionStore
+AuthService --> SessionTokenRepository
+AuthService --> SessionTokens
+SessionTokenRepository <|.. SqliteSessionTokenRepository
+Session --> User
+Session ..> CatalogProxy : supplies role
+UserRepository <|.. SqliteUserRepository
+DeviceSessionStore <|.. LocalDeviceSessionStore
+
+note right of AuthService
+  Registration always creates a COLLECTOR.
+  The maintainer account is seeded on first
+  run.
+  login(remember=true): token = generate();
+    tokens.save(hash(token), userId);
+    deviceStore.save(token).
+  resumeSession(): token = deviceStore.load();
+    userId = tokens.findUserId(hash(token));
+    user = users.findById(userId).
+    Missing or unknown token: clear the file,
+    show the login screen.
+  logout(): tokens.delete(hash(token));
+    deviceStore.clear().
+end note
+
+' =====================================================
+' PRESENTATION DISPLAY RULES
+' Rarity colors the card-name label; the count badge
+' appears only when quantity > 1.
+' =====================================================
+
+class RarityStyle {
+    + labelColor(rarity : String) : Color
+    + showCountBadge(quantity : int) : boolean
+}
+
+CollectionGUI --> RarityStyle : styles labels
 
 @enduml
