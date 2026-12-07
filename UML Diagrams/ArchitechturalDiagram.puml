@@ -1,0 +1,73 @@
+@startuml Layers
+title Architecture - Layered Monolith 
+
+skinparam shadowing false
+skinparam componentStyle rectangle
+
+package "Presentation Layer" #E8F0FE {
+    [LoginScreen]
+    [CollectionGUI]
+    [CollectionView]
+    [RarityStyle]
+}
+
+package "Application Layer" #E6F4EA {
+    [AuthService]
+    [CollectionService\n(Facade)]
+    [CatalogImportService]
+    [CollectionHistory\n(Caretaker)]
+    [GameRegistry]
+}
+
+package "Domain Layer" #FEF7E0 {
+    [Card hierarchy +\nDecorators]
+    [CardSet]
+    [Collection\n(Originator / Subject)]
+    [CardGameFactory\n+ Builders]
+    [Strategies\n(validate / sort / complete)]
+}
+
+package "Data Access & Infrastructure Layer" #FCE8E6 {
+    [CatalogProxy]
+    [RealCatalog]
+    [Repositories\n(card, collection, user)]
+    [LocalFileImageStore]
+    [LocalDeviceSessionStore]
+}
+
+database "cards.db\n(SQLite)" as DB
+folder "images/" as IMG
+file "device session\nfile" as SESS
+
+[LoginScreen] --> [AuthService]
+[CollectionGUI] --> [CollectionService\n(Facade)]
+[CollectionGUI] --> [CollectionView]
+[CollectionGUI] ..> [RarityStyle]
+
+[CollectionService\n(Facade)] --> [Collection\n(Originator / Subject)]
+[CollectionService\n(Facade)] --> [CollectionHistory\n(Caretaker)]
+[CollectionService\n(Facade)] --> [CatalogProxy]
+[CatalogImportService] --> [GameRegistry]
+[CatalogImportService] --> [CatalogProxy]
+[GameRegistry] --> [CardGameFactory\n+ Builders]
+[CardGameFactory\n+ Builders] --> [Strategies\n(validate / sort / complete)]
+[CardGameFactory\n+ Builders] --> [Card hierarchy +\nDecorators]
+[CollectionView] --> [Strategies\n(validate / sort / complete)]
+
+[CatalogProxy] --> [RealCatalog]
+[RealCatalog] --> [Repositories\n(card, collection, user)]
+[RealCatalog] --> [LocalFileImageStore]
+[AuthService] --> [Repositories\n(card, collection, user)]
+[AuthService] --> [LocalDeviceSessionStore]
+
+[Repositories\n(card, collection, user)] --> DB
+[LocalFileImageStore] --> IMG
+[LocalDeviceSessionStore] --> SESS
+
+note bottom of DB
+  Dependency rule: arrows only point
+  downward. Upper layers depend on
+  interfaces; infrastructure implements
+  them. The GUI never touches SQL.
+end note
+@enduml

@@ -1,0 +1,83 @@
+@startuml ERD
+title Data Model - SQLite
+
+skinparam shadowing false
+hide circle
+
+entity users {
+    * user_id : TEXT <<PK>>
+    --
+    * username : TEXT <<unique>>
+    * password_hash : TEXT
+    * role : TEXT
+}
+
+entity games {
+    * game_id : TEXT <<PK>>
+    --
+    * name : TEXT
+}
+
+entity card_sets {
+    * set_id : TEXT <<PK>>
+    --
+    * game_id : TEXT <<FK>>
+    * name : TEXT
+    * official_size : INTEGER
+}
+
+entity cards {
+    * card_id : TEXT <<PK>>
+    --
+    * set_id : TEXT <<FK, NOT NULL>>
+    * category : TEXT
+    * name : TEXT
+    * set_code : TEXT
+    * number : TEXT
+    * base_rarity : TEXT
+    * base_price : REAL
+    image_path : TEXT
+    ..subtype columns (nullable)..
+    atk, def, level_or_rank, link_rating
+    extra_deck_type, attribute, monster_type
+    pendulum_scale, pendulum_effect
+    card_effect, flavor_text
+    spell_trap_kind, subtype
+    hp, energy_type, stage, retreat_cost
+    trainer_type, energy_kind, rules_text
+}
+
+entity card_modifiers {
+    * card_id : TEXT <<FK>>
+    * position : INTEGER
+    --
+    * modifier : TEXT
+}
+
+entity collection_entries {
+    * user_id : TEXT <<FK>>
+    * card_id : TEXT <<FK>>
+    --
+    * quantity : INTEGER
+}
+
+entity device_session {
+    * token : TEXT <<PK>>
+    --
+    * user_id : TEXT <<FK>>
+}
+
+games ||--o{ card_sets
+card_sets ||--o{ cards
+cards ||--o{ card_modifiers
+users ||--o{ collection_entries
+cards ||--o{ collection_entries
+users ||--o| device_session
+
+note bottom of cards
+  Single-table mapping for card subtypes: one row per
+  printing, with the columns for other categories left
+  NULL. Modifiers (FOIL, FIRST_EDITION) are stored as
+  data and wrapped as decorators when the card loads.
+end note
+@enduml

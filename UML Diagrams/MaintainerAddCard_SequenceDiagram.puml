@@ -1,0 +1,53 @@
+@startuml SeqMaintainerAddCard
+title Sequence - Maintainer Adds a Card to a Set (with image)
+
+skinparam shadowing false
+actor Maintainer
+participant CatalogImportService
+participant GameRegistry
+participant "CardGameFactory\n(per game)" as Factory
+participant CardBuilder
+participant ValidationStrategy
+participant CatalogProxy
+participant RealCatalog
+participant ImageStore
+
+Maintainer -> CatalogImportService : addCard(gameId, setId, fields)
+CatalogImportService -> GameRegistry : getFactory(gameId)
+GameRegistry --> CatalogImportService : factory
+CatalogImportService -> Factory : createCardBuilder()
+Factory --> CatalogImportService : game-specific builder
+
+CatalogImportService -> CardBuilder : setCategory(...), setName(...), setSetCode(...), ...
+CatalogImportService -> CardBuilder : build()
+CardBuilder -> ValidationStrategy : validateCard(card)
+alt card breaks the game's rules
+    ValidationStrategy --> CardBuilder : false
+    CardBuilder --> Maintainer : rejected, with reason
+else card valid
+    ValidationStrategy --> CardBuilder : true
+    CardBuilder --> CatalogImportService : Card
+
+    CatalogImportService -> CatalogProxy : addCard(setId, card)
+    alt role is not MAINTAINER
+        CatalogProxy --> Maintainer : SecurityException
+    else role is MAINTAINER
+        CatalogProxy -> RealCatalog : addCard(setId, card)
+        note right of RealCatalog
+          set must exist: no card
+          without a set
+        end note
+        RealCatalog --> CatalogProxy : saved
+    end
+end
+
+opt maintainer attaches an image
+    Maintainer -> CatalogImportService : uploadImage(cardId, file)
+    CatalogImportService -> CatalogProxy : attachImage(cardId, data, fileName)
+    CatalogProxy -> RealCatalog : attachImage(...)
+    RealCatalog -> RealCatalog : check type, size, decodes
+    RealCatalog -> ImageStore : save(cardId, data, ext)
+    ImageStore --> RealCatalog : relative path
+    RealCatalog -> RealCatalog : store imagePath on card
+end
+@enduml

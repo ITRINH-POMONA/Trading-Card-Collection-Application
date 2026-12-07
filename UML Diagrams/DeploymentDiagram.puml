@@ -1,0 +1,27 @@
+@startuml Deployment
+title Deployment - Single Computer
+
+skinparam shadowing false
+
+node "User's computer" {
+    node "JVM" {
+        artifact "cardmanager.jar\n(GUI + all layers)" as JAR
+    }
+    folder "App data folder" {
+        database "cards.db\n(SQLite file)" as DB
+        folder "images/\n(card images)" as IMG
+        file "device session\nfile" as SESS
+    }
+}
+
+JAR --> DB : JDBC
+JAR --> IMG : file I/O
+JAR --> SESS : file I/O
+
+note bottom of JAR
+  No network required. One process,
+  one deployable. Maintainer and
+  collectors use separate accounts
+  on the same installation.
+end note
+@enduml

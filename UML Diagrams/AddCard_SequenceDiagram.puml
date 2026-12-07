@@ -1,0 +1,46 @@
+@startuml SeqAddCard
+title Sequence - Collector Adds a Card (request to response)
+
+skinparam shadowing false
+actor Collector
+participant CollectionGUI
+participant CollectionService
+participant CatalogProxy
+participant RealCatalog
+participant CollectionHistory
+participant Collection
+participant CollectionRepository
+participant CollectionView
+
+Collector -> CollectionGUI : click "Add" on a card
+CollectionGUI -> CollectionService : addCard(cardId)
+
+CollectionService -> CatalogProxy : findCard(cardId)
+CatalogProxy -> RealCatalog : findCard(cardId)
+RealCatalog --> CatalogProxy : Card (only cards a maintainer added exist)
+CatalogProxy --> CollectionService : Card
+
+CollectionService -> Collection : createMemento()
+Collection --> CollectionService : CollectionMemento
+CollectionService -> CollectionHistory : push(memento)
+
+CollectionService -> Collection : addCard(cardId)
+Collection -> Collection : quantity + 1
+Collection -> CollectionGUI : onCollectionChanged(ADDED, cardId)
+CollectionService -> CollectionRepository : save(user, collection)
+
+CollectionGUI -> CollectionView : renderCard(card)
+CollectionView -> CatalogProxy : loadImage(cardId)
+CatalogProxy --> CollectionView : plain card image
+CollectionView -> CollectionView : card.applyVisuals(image)\n(decorator chain adds foil, 1st Ed.)
+CollectionView --> CollectionGUI : finished card image
+CollectionGUI --> Collector : tile with rarity-colored name\nand copy-count badge if > 1
+
+== Undo ==
+Collector -> CollectionGUI : click "Undo"
+CollectionGUI -> CollectionService : undo()
+CollectionService -> CollectionHistory : pop()
+CollectionService -> Collection : restore(memento)
+Collection -> CollectionGUI : onCollectionChanged(RESTORED)
+CollectionService -> CollectionRepository : save(user, collection)
+@enduml

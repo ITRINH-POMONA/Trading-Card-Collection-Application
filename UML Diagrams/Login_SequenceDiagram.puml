@@ -1,0 +1,44 @@
+@startuml SeqLogin
+title Sequence - Launch, Login, Remembered Device, Logout
+
+skinparam shadowing false
+actor User
+participant LoginScreen
+participant AuthService
+participant DeviceSessionStore
+participant UserRepository
+participant PasswordHasher
+participant CollectionGUI
+
+User -> AuthService : launch app: resumeSession()
+AuthService -> DeviceSessionStore : load()
+DeviceSessionStore --> AuthService : token or none
+
+alt valid remembered token
+    AuthService -> UserRepository : find user for token
+    UserRepository --> AuthService : User
+    AuthService --> CollectionGUI : Session (login screen skipped)
+else no token or invalid
+    AuthService --> LoginScreen : show login
+    User -> LoginScreen : username, password, "remember me"
+    LoginScreen -> AuthService : login(username, password, remember)
+    AuthService -> UserRepository : findByUsername()
+    UserRepository --> AuthService : User
+    AuthService -> PasswordHasher : verify(password, hash)
+    alt credentials valid
+        PasswordHasher --> AuthService : true
+        opt remember this device
+            AuthService -> DeviceSessionStore : save(userId, token)
+        end
+        AuthService --> CollectionGUI : Session (user + role)
+    else invalid
+        PasswordHasher --> AuthService : false
+        AuthService --> LoginScreen : error, stay on login
+    end
+end
+
+User -> CollectionGUI : Log Out
+CollectionGUI -> AuthService : logout()
+AuthService -> DeviceSessionStore : clear()
+AuthService --> LoginScreen : back to login
+@enduml

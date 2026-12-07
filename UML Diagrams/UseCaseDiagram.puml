@@ -1,99 +1,691 @@
 @startuml
-title Trading Card Collection Manager - Use Case Diagram
+title Trading Card Collection Manager
 
-left to right direction
+skinparam classAttributeIconSize 0
 skinparam shadowing false
-skinparam packageStyle rectangle
+hide empty members
 
-' Only external, human actors. The catalog and the rules/validation
-' engine are inside the system (RealCatalog, ValidationStrategy),
-' so they are not actors.
-actor Collector
-actor Maintainer
+' =====================================================
+' USERS & ROLES
+' A Role enum replaces the Maintainer subclass so the
+' proxy has something concrete to check.
+' =====================================================
 
-' A maintainer can also collect cards (Role enum in the class diagram)
-Collector <|-- Maintainer
-
-rectangle "Trading Card Collection Manager" {
-
-    package "Collection & Browsing" {
-        usecase "Select Game" as SelectGame
-        usecase "Browse Sets" as BrowseSets
-        usecase "View Card\nDetails" as ViewCard
-        usecase "Add Card To\nCollection" as AddToCollection
-        usecase "Remove Card From\nCollection" as RemoveFromCollection
-        usecase "Undo Last\nChange" as Undo
-        usecase "View Collection\nProgress" as ViewProgress
-        usecase "Change Sort\nOrder" as ChangeSort
-    }
-
-    package "Catalog Administration" {
-        usecase "Add Set" as AddSet
-        usecase "Add Card\nTo Set" as AddCardToSet
-        usecase "Upload Card\nImage" as UploadImage
-        usecase "Validate Card\nData" as ValidateCard
-        usecase "Verify Maintainer\nPermissions" as VerifyPerms
-    }
+enum Role {
+    COLLECTOR
+    MAINTAINER
 }
 
-' ======================================
-' Collector goals
-' ======================================
+class User {
+    - userId : String
+    - username : String
+    - passwordHash : String
+    - role : Role
+}
 
-Collector --> SelectGame
-Collector --> BrowseSets
-Collector --> ViewCard
-Collector --> AddToCollection
-Collector --> RemoveFromCollection
-Collector --> Undo
-Collector --> ViewProgress
-Collector --> ChangeSort
+User --> Role
+User "1" --> "1..*" Collection : owns
 
-BrowseSets .> SelectGame : <<include>>
+' =====================================================
+' DECORATOR  (rarity layers)
+' Card is now an interface; decorators implement it,
+' so they can wrap any Card and be stacked.
+' =====================================================
 
-' ======================================
-' Maintainer goals
-' ======================================
+interface Card <<Decorator: Component>> {
+    + getCardId() : String
+    + getName() : String
+    + getSetCode() : String
+    + getNumber() : String
+    + getRarity() : String
+    + getPrice() : double
+    + getCategory() : CardCategory
+    + getImagePath() : String
+    + applyVisuals(image : BufferedImage) : BufferedImage
+}
 
-Maintainer --> AddSet
-Maintainer --> AddCardToSet
-Maintainer --> UploadImage
+enum CardCategory {
+    MAIN_DECK_MONSTER
+    EXTRA_DECK_MONSTER
+    SPELL_TRAP
+    POKEMON
+    TRAINER
+    ENERGY
+}
 
-AddSet .> SelectGame : <<include>>
-AddCardToSet .> SelectGame : <<include>>
+abstract class BaseCard <<Decorator: Concrete Component>> {
+    # cardId : String
+    # name : String
+    # setCode : String
+    # number : String
+    # baseRarity : String
+    # basePrice : double
+    # imagePath : String
+}
 
-AddSet .> VerifyPerms : <<include>>
-AddCardToSet .> VerifyPerms : <<include>>
-UploadImage .> VerifyPerms : <<include>>
+' ---- Yu-Gi-Oh! subtypes ----
+abstract class YugiohCard
 
-AddCardToSet .> ValidateCard : <<include>>
+abstract class YugiohMonsterCard {
+    # attribute : String
+    # monsterType : String
+    # atk : int
+    # pendulum : PendulumProperties
+    + isPendulum() : boolean
+}
 
-' Optional step while adding a card (can also be done later
-' for a card that already exists)
-UploadImage .> AddCardToSet : <<extend>>
+class PendulumProperties <<value object>> {
+    - scale : int
+    - pendulumEffect : String
+}
 
-' ======================================
-' Notes
-' ======================================
+class MainDeckMonsterCard {
+    - level : int
+    - def : int
+    - cardEffect : String [0..1]
+    - flavorText : String [0..1]
+}
 
-note right of ViewCard
-  Card face is shown with its rarity
-  effects (foil, 1st Edition, ...)
+class ExtraDeckMonsterCard {
+    - extraDeckType : ExtraDeckType
+    - levelOrRank : int
+    - def : int
+    - linkRating : int
+    - materials : String
+    - cardEffect : String [0..1]
+    - flavorText : String [0..1]
+}
+
+class YugiohSpellTrapCard {
+    - kind : SpellTrapKind
+    - subtype : String
+    - effectText : String
+}
+
+enum ExtraDeckType {
+    FUSION
+    SYNCHRO
+    XYZ
+    LINK
+}
+
+enum SpellTrapKind {
+    SPELL
+    TRAP
+}
+
+' ---- Pokemon subtypes ----
+abstract class PokemonCard
+
+class PokemonCreatureCard {
+    - hp : int
+    - energyType : String
+    - stage : String
+    - retreatCost : int
+}
+
+class TrainerCard {
+    - trainerType : TrainerType
+    - rulesText : String
+}
+
+class EnergyCard {
+    - energyKind : EnergyKind
+    - energyType : String
+}
+
+enum TrainerType {
+    ITEM
+    SUPPORTER
+    STADIUM
+    TOOL
+}
+
+enum EnergyKind {
+    BASIC
+    SPECIAL
+}
+
+BaseCard <|-- YugiohCard
+BaseCard <|-- PokemonCard
+YugiohCard <|-- YugiohMonsterCard
+YugiohCard <|-- YugiohSpellTrapCard
+YugiohMonsterCard <|-- MainDeckMonsterCard
+YugiohMonsterCard <|-- ExtraDeckMonsterCard
+PokemonCard <|-- PokemonCreatureCard
+PokemonCard <|-- TrainerCard
+PokemonCard <|-- EnergyCard
+YugiohMonsterCard o-- "0..1" PendulumProperties : pendulum
+ExtraDeckMonsterCard --> ExtraDeckType
+YugiohSpellTrapCard --> SpellTrapKind
+TrainerCard --> TrainerType
+EnergyCard --> EnergyKind
+BaseCard --> CardCategory
+
+abstract class CardDecorator <<Decorator>> {
+    # wrapped : Card
+    + getRarity() : String
+    + getPrice() : double
+    + applyVisuals(image : BufferedImage) : BufferedImage
+    # {abstract} applyEffect(image : BufferedImage) : BufferedImage
+}
+
+class FoilDecorator {
+    # applyEffect(image : BufferedImage) : BufferedImage
+}
+
+class FirstEditionDecorator {
+    # applyEffect(image : BufferedImage) : BufferedImage
+}
+
+Card <|.. BaseCard
+Card <|.. CardDecorator
+
+note right of CardDecorator
+  applyVisuals() first lets the wrapped card
+  process the image, then applies this layer's
+  effect, so decorators stack. BaseCard returns
+  the plain wiki image unchanged. Uses
+  java.awt.image.BufferedImage.
+end note
+CardDecorator o-- Card : wraps
+CardDecorator <|-- FoilDecorator
+CardDecorator <|-- FirstEditionDecorator
+
+abstract class CardSet {
+    - setId : String
+    - setName : String
+    - officialSize : int
+    + addCard(card : Card)
+    + getCards() : List<Card>
+}
+
+class YugiohSet
+class PokemonSet
+
+CardSet <|-- YugiohSet
+CardSet <|-- PokemonSet
+CardSet "1" o-- "*" Card : contains
+
+' =====================================================
+' ABSTRACT FACTORY  (one family per game)
+' =====================================================
+
+interface CardGameFactory <<Abstract Factory>> {
+    + createCardBuilder() : CardBuilder
+    + createSet() : CardSet
+    + createValidationStrategy(category : CardCategory) : ValidationStrategy
+    + defaultSortStrategy() : SortStrategy
+    + createCompletionStrategy() : CompletionStrategy
+}
+
+class YugiohFactory
+class PokemonFactory
+
+CardGameFactory <|.. YugiohFactory
+CardGameFactory <|.. PokemonFactory
+
+CardGameFactory ..> CardBuilder : creates
+CardGameFactory ..> CardSet : creates
+CardGameFactory ..> ValidationStrategy : creates
+CardGameFactory ..> SortStrategy : creates
+CardGameFactory ..> CompletionStrategy : creates
+
+note bottom of YugiohFactory
+  Yu-Gi-Oh! family:
+  YugiohCardBuilder, YugiohSet,
+  MainDeckMonster / ExtraDeckMonster /
+  SpellTrap validators (by category),
+  YugiohSetCodeSort, BaseSetCompletion
 end note
 
-note right of Undo
-  Reverts the last add or remove
-  in the collection
+note bottom of PokemonFactory
+  Pokemon family:
+  PokemonCardBuilder, PokemonSet,
+  Creature / Trainer / Energy
+  validators (by category),
+  PokemonNumberSort, BaseSetCompletion
 end note
 
-note right of ViewProgress
-  Includes switching between base set
-  and master set tracking
+' =====================================================
+' BUILDER  (maintainer-side card construction)
+' The factory hands out the game-specific builder.
+' build() runs the game's ValidationStrategy.
+' =====================================================
+
+abstract class CardBuilder <<Builder>> {
+    # validators : Map<CardCategory, ValidationStrategy>
+    # category : CardCategory
+    + setCategory(c : CardCategory) : CardBuilder
+    + setCardId(id : String) : CardBuilder
+    + setName(name : String) : CardBuilder
+    + setSetCode(code : String) : CardBuilder
+    + setNumber(number : String) : CardBuilder
+    + setRarity(rarity : String) : CardBuilder
+    + setPrice(price : double) : CardBuilder
+    + build() : Card
+}
+
+class YugiohCardBuilder {
+    + setAttribute(a : String) : YugiohCardBuilder
+    + setAtk(atk : int) : YugiohCardBuilder
+    + setDef(def : int) : YugiohCardBuilder
+    + setLevelOrRank(n : int) : YugiohCardBuilder
+    + setExtraDeckType(t : ExtraDeckType) : YugiohCardBuilder
+    + setLinkRating(n : int) : YugiohCardBuilder
+    + setPendulum(scale : int, effect : String) : YugiohCardBuilder
+    + setCardEffect(text : String) : YugiohCardBuilder
+    + setFlavorText(text : String) : YugiohCardBuilder
+    + setSpellTrapKind(k : SpellTrapKind) : YugiohCardBuilder
+}
+
+class PokemonCardBuilder {
+    + setHp(hp : int) : PokemonCardBuilder
+    + setEnergyType(type : String) : PokemonCardBuilder
+    + setStage(stage : String) : PokemonCardBuilder
+    + setTrainerType(t : TrainerType) : PokemonCardBuilder
+    + setEnergyKind(k : EnergyKind) : PokemonCardBuilder
+}
+
+CardBuilder <|-- YugiohCardBuilder
+CardBuilder <|-- PokemonCardBuilder
+CardBuilder ..> Card : builds
+CardBuilder o-- ValidationStrategy : one per category
+
+note right of CardBuilder
+  build() picks the concrete subtype from
+  the category, then validates it with
+  validators.get(category). Invalid or
+  missing fields (e.g. a Spell with ATK,
+  a Link monster with DEF) fail here.
 end note
 
-note right of VerifyPerms
-  Rejects the action unless the
-  user's role is MAINTAINER
+' =====================================================
+' STRATEGY  (game- and user-selectable algorithms)
+' =====================================================
+
+interface ValidationStrategy <<Strategy>> {
+    + validateCard(card : Card) : boolean
+}
+
+class MainDeckMonsterValidation
+class ExtraDeckMonsterValidation
+class YugiohSpellTrapValidation
+class PokemonCreatureValidation
+class TrainerValidation
+class EnergyValidation
+
+ValidationStrategy <|.. MainDeckMonsterValidation
+ValidationStrategy <|.. ExtraDeckMonsterValidation
+ValidationStrategy <|.. YugiohSpellTrapValidation
+ValidationStrategy <|.. PokemonCreatureValidation
+ValidationStrategy <|.. TrainerValidation
+ValidationStrategy <|.. EnergyValidation
+
+note bottom of MainDeckMonsterValidation
+  Level + ATK + DEF. Requires cardEffect OR
+  flavorText (Normal monsters have flavor text
+  only). If pendulum: scale 0-13 + effect text.
 end note
+
+note bottom of ExtraDeckMonsterValidation
+  Fusion / Synchro / Xyz: level or rank + ATK + DEF.
+  Link: link rating + ATK, no DEF, never pendulum.
+  Pendulum (non-Link only): scale 0-13 + effect text.
+  cardEffect and flavorText are both optional.
+end note
+
+note bottom of YugiohSpellTrapValidation
+  No ATK/DEF/level. Subtype must be valid for
+  its kind (e.g. Counter is Trap-only,
+  Equip is Spell-only).
+end note
+
+note bottom of TrainerValidation
+  No HP or energy type.
+  Requires a trainerType and rules text.
+end note
+
+interface SortStrategy <<Strategy>> {
+    + comparator() : Comparator<Card>
+    + label() : String
+}
+
+class YugiohSetCodeSort
+class PokemonNumberSort
+class NameSort
+class RaritySort
+class ValueSort
+
+SortStrategy <|.. YugiohSetCodeSort
+SortStrategy <|.. PokemonNumberSort
+SortStrategy <|.. NameSort
+SortStrategy <|.. RaritySort
+SortStrategy <|.. ValueSort
+
+interface CompletionStrategy <<Strategy>> {
+    + evaluate(set : CardSet, owned : Collection) : CompletionReport
+    + label() : String
+}
+
+class BaseSetCompletion
+class MasterSetCompletion
+
+CompletionStrategy <|.. BaseSetCompletion
+CompletionStrategy <|.. MasterSetCompletion
+
+class CompletionReport {
+    - ownedCount : int
+    - totalCount : int
+    + percentComplete() : double
+}
+
+CompletionStrategy ..> CompletionReport : returns
+
+' Strategy contexts
+class CollectionView <<Strategy: Context>> {
+    - sortStrategy : SortStrategy
+    - completionStrategy : CompletionStrategy
+    + setSortStrategy(s : SortStrategy)
+    + setCompletionStrategy(s : CompletionStrategy)
+    + display(cards : List<Card>) : List<Card>
+    + progress(set : CardSet, owned : Collection) : CompletionReport
+    + renderCard(card : Card) : BufferedImage
+}
+
+CollectionView o-- SortStrategy
+CollectionView o-- CompletionStrategy
+CollectionView --> CatalogReader : loads base image
+
+' =====================================================
+' COLLECTION  (stores card IDs, not copies of cards)
+' =====================================================
+
+class Collection <<Originator / Subject>> {
+    - entries : List<CollectionEntry>
+    - listeners : List<CollectionListener>
+    + addCard(cardId : String)
+    + removeCard(cardId : String)
+    + getQuantity(cardId : String) : int
+    + createMemento() : CollectionMemento
+    + restore(m : CollectionMemento)
+}
+
+class CollectionEntry {
+    - cardId : String
+    - quantity : int
+}
+
+Collection "1" *-- "*" CollectionEntry
+CollectionEntry ..> Card : references by cardId
+
+' =====================================================
+' MEMENTO  (undo additions / deletions)
+' Nested in Collection so only the originator reads it.
+' Collection does NOT know about the caretaker.
+' =====================================================
+
+class CollectionMemento <<Memento>> {
+    - state : Map<String, Integer>
+    - CollectionMemento(state : Map<String, Integer>)
+    - getState() : Map<String, Integer>
+}
+
+class CollectionHistory <<Caretaker>> {
+    - undoStack : Deque<CollectionMemento>
+    + push(m : CollectionMemento)
+    + pop() : CollectionMemento
+    + canUndo() : boolean
+}
+
+Collection +-- CollectionMemento : nested
+Collection ..> CollectionMemento : creates / restores
+CollectionHistory o-- CollectionMemento : stores
+
+' =====================================================
+' OBSERVER  (GUI stays in sync)
+' =====================================================
+
+interface Subject <<Observer>> {
+    + attach(l : CollectionListener)
+    + detach(l : CollectionListener)
+    + notifyListeners(e : CollectionEvent)
+}
+
+interface CollectionListener <<Observer>> {
+    + onCollectionChanged(e : CollectionEvent)
+}
+
+class CollectionEvent {
+    - type : EventType
+    - cardId : String
+}
+
+enum EventType {
+    ADDED
+    REMOVED
+    RESTORED
+}
+
+class CollectionGUI
+
+Subject <|.. Collection
+Subject o-- CollectionListener : listeners
+CollectionListener <|.. CollectionGUI
+CollectionEvent --> EventType
+Subject ..> CollectionEvent
+
+' =====================================================
+' PROXY  (maintainer-only catalog writes)
+' Read and write are split so end-user code can depend
+' on CatalogReader only (compile-time safety); the proxy
+' adds the runtime guard on top.
+' =====================================================
+
+interface CatalogReader {
+    + getSets(gameId : String) : List<CardSet>
+    + findBySet(setId : String) : List<Card>
+    + findCard(cardId : String) : Card
+    + loadImage(cardId : String) : byte[]
+}
+
+interface CatalogWriter {
+    + addSet(set : CardSet)
+    + addCard(setId : String, card : Card)
+    + attachImage(cardId : String, data : byte[], fileName : String)
+}
+
+interface Catalog <<Proxy: Subject>>
+
+CatalogReader <|-- Catalog
+CatalogWriter <|-- Catalog
+
+class RealCatalog <<Proxy: Real Subject>>
+
+class CatalogProxy <<Proxy>> {
+    - real : Catalog
+    - role : Role
+    + addSet(set : CardSet)
+    + addCard(setId : String, card : Card)
+    + attachImage(cardId : String, data : byte[], fileName : String)
+}
+
+Catalog <|.. RealCatalog
+Catalog <|.. CatalogProxy
+CatalogProxy o-- Catalog : delegates to
+CatalogProxy --> Role : checks
+
+note right of CatalogProxy
+  Read methods pass straight through.
+  Write methods throw SecurityException
+  unless role == MAINTAINER.
+end note
+
+' =====================================================
+' SERVICE LAYER  (Facade for the GUI; not counted
+' toward the seven patterns)
+' =====================================================
+
+class CollectionService {
+    + addCard(cardId : String)
+    + removeCard(cardId : String)
+    + undo()
+    + selectGame(gameId : String)
+}
+
+class CatalogImportService {
+    + importSet(source, factory : CardGameFactory)
+    + uploadImage(cardId : String, file : File)
+}
+
+note bottom of CatalogImportService
+  Maintainer-side only. Uses the game's
+  factory to get a builder, builds cards,
+  and writes them via CatalogWriter.
+  Also handles maintainer image uploads.
+end note
+
+CollectionGUI --> CollectionService : calls
+CollectionGUI --> CollectionView : displays through
+
+CollectionService --> Collection
+CollectionService --> CollectionHistory : push before change
+CollectionService --> CatalogReader : lookup cards
+CollectionService --> GameRegistry : active game
+CollectionService --> CollectionRepository
+
+CatalogImportService --> GameRegistry : picks game
+CatalogImportService --> CatalogWriter
+
+' =====================================================
+' PERSISTENCE  (plain architecture, not a counted pattern)
+' =====================================================
+
+interface CardRepository {
+    + findBySet(setId : String) : List<Card>
+    + save(card : Card)
+}
+
+interface CollectionRepository {
+    + load(user : User) : Collection
+    + save(user : User, c : Collection)
+}
+
+class SqliteCardRepository
+class SqliteCollectionRepository
+
+CardRepository <|.. SqliteCardRepository
+CollectionRepository <|.. SqliteCollectionRepository
+RealCatalog --> CardRepository
+
+interface ImageStore {
+    + save(cardId : String, data : byte[], ext : String) : String
+    + load(imagePath : String) : byte[]
+    + delete(imagePath : String)
+}
+
+class LocalFileImageStore {
+    - rootDir : Path
+}
+
+ImageStore <|.. LocalFileImageStore
+RealCatalog --> ImageStore : saves / loads images
+
+note right of ImageStore
+  Files live under the app data folder, named by
+  cardId. The card stores only the relative path.
+  RealCatalog.attachImage() checks type (PNG/JPG),
+  size limit, and that the file decodes, then saves
+  the file and updates the card's imagePath.
+end note
+
+' =====================================================
+' GAME REGISTRY  (the list of supported games)
+' The maintainer can only pick a game that has a factory
+' registered here; supporting a new game = new factory +
+' one registration line.
+' =====================================================
+
+class GameRegistry {
+    - factories : Map<String, CardGameFactory>
+    + getSupportedGames() : List<String>
+    + getFactory(gameId : String) : CardGameFactory
+}
+
+GameRegistry o-- CardGameFactory : registers
+
+' =====================================================
+' AUTHENTICATION & SESSION  (local, per-device)
+' Passwords are stored as salted hashes. The device keeps
+' only a session token, never a password.
+' =====================================================
+
+class AuthService {
+    + register(username : String, password : String) : User
+    + login(username : String, password : String, remember : boolean) : Session
+    + resumeSession() : Session
+    + logout()
+}
+
+class Session {
+    - user : User
+    + getUser() : User
+    + getRole() : Role
+}
+
+class PasswordHasher {
+    + hash(password : String) : String
+    + verify(password : String, hash : String) : boolean
+}
+
+interface UserRepository {
+    + findByUsername(username : String) : User
+    + save(user : User)
+}
+
+interface DeviceSessionStore {
+    + save(userId : String, token : String)
+    + load() : String
+    + clear()
+}
+
+class SqliteUserRepository
+class LocalDeviceSessionStore {
+    - sessionFile : Path
+}
+
+class LoginScreen
+
+LoginScreen --> AuthService : login / register
+CollectionGUI --> AuthService : logout
+AuthService ..> Session : creates
+AuthService --> UserRepository
+AuthService --> PasswordHasher
+AuthService --> DeviceSessionStore
+Session --> User
+Session ..> CatalogProxy : supplies role
+UserRepository <|.. SqliteUserRepository
+DeviceSessionStore <|.. LocalDeviceSessionStore
+
+note right of AuthService
+  Registration always creates a COLLECTOR.
+  The maintainer account is seeded on first
+  run. resumeSession() runs at launch and
+  skips the login screen if this device has
+  a valid remembered session.
+end note
+
+' =====================================================
+' PRESENTATION DISPLAY RULES
+' Rarity colors the card-name label; the count badge
+' appears only when quantity > 1.
+' =====================================================
+
+class RarityStyle {
+    + labelColor(rarity : String) : Color
+    + showCountBadge(quantity : int) : boolean
+}
+
+CollectionGUI --> RarityStyle : styles labels
 
 @enduml
