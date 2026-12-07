@@ -1,0 +1,8 @@
+set,LOB,Legend of Blue Eyes White Dragon,126
+category,cardId,name,setCode,number,rarity,price,modifiers,attribute,monsterType,levelOrRank,atk,def,cardEffect,flavorText,spellTrapKind,subtype,effectText
+MAIN_DECK_MONSTER,LOB-EN001,Blue-Eyes White Dragon,LOB-EN001,001,Ultra Rare,85.00,FIRST_EDITION,LIGHT,Dragon,8,3000,2500,,"This legendary dragon is a powerful engine of destruction.",,,
+MAIN_DECK_MONSTER,LOB-EN005,Dark Magician,LOB-EN005,005,Ultra Rare,40.00,,DARK,Spellcaster,7,2500,2100,,"The ultimate wizard in terms of attack and defense.",,,
+MAIN_DECK_MONSTER,LOB-EN012,Mystical Elf,LOB-EN012,012,Common,0.50,,LIGHT,Spellcaster,4,800,2000,,"A delicate elf that lacks offense, but has a terrific defense.",,,
+SPELL_TRAP,LOB-EN119,Pot of Greed,LOB-EN119,119,Rare,6.00,,,,,,,,,SPELL,Normal,Draw 2 cards.
+SPELL_TRAP,LOB-EN100,Trap Hole,LOB-EN100,100,Common,1.20,FIRST_EDITION,,,,,,,,TRAP,Normal,When your opponent Normal or Flip Summons 1 monster with 1000 or more ATK: Target that monster; destroy that target.
+SPELL_TRAP,LOB-EN123,Raigeki,LOB-EN123,123,Super Rare,12.00,,,,,,,,,SPELL,Normal,Destroy all monsters your opponent controls.

@@ -1,0 +1,67 @@
+@startuml Login SD
+title Sequence - Launch, Login, Remembered Device, Logout (v3)
+
+skinparam shadowing false
+actor User
+participant LoginScreen
+participant AuthService
+participant DeviceSessionStore
+participant SessionTokens
+participant SessionTokenRepository
+participant UserRepository
+participant PasswordHasher
+participant CollectionGUI
+
+== Launch ==
+User -> AuthService : launch app: resumeSession()
+AuthService -> DeviceSessionStore : load()
+DeviceSessionStore --> AuthService : Optional<token>
+
+alt token present
+    AuthService -> SessionTokens : hash(token)
+    SessionTokens --> AuthService : tokenHash
+    AuthService -> SessionTokenRepository : findUserId(tokenHash)
+    SessionTokenRepository --> AuthService : Optional<userId>
+end
+
+alt userId found
+    AuthService -> UserRepository : findById(userId)
+    UserRepository --> AuthService : User
+    AuthService --> CollectionGUI : Session (login screen skipped)
+else no token, or token unknown
+    opt token was present but unknown
+        AuthService -> DeviceSessionStore : clear()
+    end
+    AuthService --> LoginScreen : show login
+    User -> LoginScreen : username, password, "remember me"
+    LoginScreen -> AuthService : login(username, password, remember)
+    AuthService -> UserRepository : findByUsername(username)
+    UserRepository --> AuthService : User or none
+    AuthService -> PasswordHasher : verify(password, hash)
+    alt credentials valid
+        PasswordHasher --> AuthService : true
+        opt remember this device
+            AuthService -> SessionTokens : generate()
+            SessionTokens --> AuthService : token
+            AuthService -> SessionTokens : hash(token)
+            AuthService -> SessionTokenRepository : save(tokenHash, userId)
+            AuthService -> DeviceSessionStore : save(token)
+        end
+        AuthService --> CollectionGUI : Session (user + role)
+    else user not found or wrong password
+        PasswordHasher --> AuthService : false
+        AuthService --> LoginScreen : error, stay on login
+    end
+end
+
+== Logout ==
+User -> CollectionGUI : Log Out
+CollectionGUI -> AuthService : logout()
+AuthService -> DeviceSessionStore : load()
+opt token present
+    AuthService -> SessionTokens : hash(token)
+    AuthService -> SessionTokenRepository : delete(tokenHash)
+end
+AuthService -> DeviceSessionStore : clear()
+AuthService --> LoginScreen : back to login
+@enduml

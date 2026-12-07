@@ -1,0 +1,8 @@
+set,BS,Base Set,102
+category,cardId,name,setCode,number,rarity,price,modifiers,hp,energyType,stage,retreatCost,trainerType,rulesText,energyKind
+POKEMON,BS-4,Charizard,BS,4/102,Holo Rare,250.00,,120,Fire,Stage 2,3,,,
+POKEMON,BS-58,Pikachu,BS,58/102,Common,2.50,,40,Lightning,Basic,1,,,
+POKEMON,BS-44,Bulbasaur,BS,44/102,Common,1.50,,40,Grass,Basic,1,,,
+TRAINER,BS-91,Bill,BS,91/102,Common,0.75,,,,,,SUPPORTER,Draw 2 cards.,
+TRAINER,BS-81,Energy Retrieval,BS,81/102,Uncommon,0.90,,,,,,ITEM,Trade 1 of the other cards in your hand for up to 2 basic Energy cards from your discard pile.,
+ENERGY,BS-98,Fire Energy,BS,98/102,Common,0.25,,,Fire,,,,,BASIC

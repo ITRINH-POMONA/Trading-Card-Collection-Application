@@ -1,0 +1,94 @@
+@startuml Entity Relationship Diagram
+title Data Model - SQLite (v3)
+
+skinparam shadowing false
+hide circle
+
+entity users {
+    * user_id : TEXT <<PK>>
+    --
+    * username : TEXT <<unique>>
+    * password_hash : TEXT
+    * role : TEXT
+}
+
+entity games {
+    * game_id : TEXT <<PK>>
+    --
+    * name : TEXT
+}
+
+entity card_sets {
+    * set_id : TEXT <<PK>>
+    --
+    * game_id : TEXT <<FK, NOT NULL>>
+    * name : TEXT
+    * official_size : INTEGER
+}
+
+entity cards {
+    * card_id : TEXT <<PK>>
+    --
+    * set_id : TEXT <<FK, NOT NULL>>
+    * category : TEXT
+    * name : TEXT
+    * set_code : TEXT
+    * number : TEXT
+    * base_rarity : TEXT
+    * base_price : REAL
+    image_path : TEXT
+    * attributes : TEXT <<JSON>>
+}
+
+entity card_modifiers {
+    * card_id : TEXT <<FK>>
+    * position : INTEGER
+    --
+    * modifier : TEXT
+}
+
+entity collection_entries {
+    * user_id : TEXT <<FK>>
+    * card_id : TEXT <<FK>>
+    --
+    * quantity : INTEGER
+}
+
+entity session_tokens {
+    * token_hash : TEXT <<PK>>
+    --
+    * user_id : TEXT <<FK>>
+    * created_at : TEXT
+}
+
+games ||--o{ card_sets
+card_sets ||--o{ cards
+cards ||--o{ card_modifiers
+users ||--o{ collection_entries
+cards ||--o{ collection_entries
+users ||--o{ session_tokens
+
+note bottom of cards
+  v3 (NFR-1): common fields are columns; every
+  game-specific field (ATK, DEF, HP, stage, ...) is
+  stored in the attributes JSON column, written and
+  read by that game's CardMapper. Adding a game
+  never changes this table. category holds the
+  CardCategory code, e.g. "MAIN_DECK_MONSTER".
+  Modifiers (FOIL, FIRST_EDITION) are stored as
+  data and wrapped as decorators when the card loads.
+end note
+
+note bottom of session_tokens
+  v3 (FR-2, FR-3, A-3): only a SHA-256 hash of the
+  remembered-login token is stored here. The raw
+  token lives only in the device session file.
+  Logout deletes both. games rows are written from
+  GameRegistry at start-up.
+end note
+
+note top of users
+  Every connection runs
+  PRAGMA foreign_keys = ON (NFR-6).
+end note
+@enduml
