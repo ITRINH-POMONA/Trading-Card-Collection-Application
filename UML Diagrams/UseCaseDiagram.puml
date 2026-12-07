@@ -1,0 +1,99 @@
+@startuml
+title Trading Card Collection Manager - Use Case Diagram
+
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+
+' Only external, human actors. The catalog and the rules/validation
+' engine are inside the system (RealCatalog, ValidationStrategy),
+' so they are not actors.
+actor Collector
+actor Maintainer
+
+' A maintainer can also collect cards (Role enum in the class diagram)
+Collector <|-- Maintainer
+
+rectangle "Trading Card Collection Manager" {
+
+    package "Collection & Browsing" {
+        usecase "Select Game" as SelectGame
+        usecase "Browse Sets" as BrowseSets
+        usecase "View Card\nDetails" as ViewCard
+        usecase "Add Card To\nCollection" as AddToCollection
+        usecase "Remove Card From\nCollection" as RemoveFromCollection
+        usecase "Undo Last\nChange" as Undo
+        usecase "View Collection\nProgress" as ViewProgress
+        usecase "Change Sort\nOrder" as ChangeSort
+    }
+
+    package "Catalog Administration" {
+        usecase "Add Set" as AddSet
+        usecase "Add Card\nTo Set" as AddCardToSet
+        usecase "Upload Card\nImage" as UploadImage
+        usecase "Validate Card\nData" as ValidateCard
+        usecase "Verify Maintainer\nPermissions" as VerifyPerms
+    }
+}
+
+' ======================================
+' Collector goals
+' ======================================
+
+Collector --> SelectGame
+Collector --> BrowseSets
+Collector --> ViewCard
+Collector --> AddToCollection
+Collector --> RemoveFromCollection
+Collector --> Undo
+Collector --> ViewProgress
+Collector --> ChangeSort
+
+BrowseSets .> SelectGame : <<include>>
+
+' ======================================
+' Maintainer goals
+' ======================================
+
+Maintainer --> AddSet
+Maintainer --> AddCardToSet
+Maintainer --> UploadImage
+
+AddSet .> SelectGame : <<include>>
+AddCardToSet .> SelectGame : <<include>>
+
+AddSet .> VerifyPerms : <<include>>
+AddCardToSet .> VerifyPerms : <<include>>
+UploadImage .> VerifyPerms : <<include>>
+
+AddCardToSet .> ValidateCard : <<include>>
+
+' Optional step while adding a card (can also be done later
+' for a card that already exists)
+UploadImage .> AddCardToSet : <<extend>>
+
+' ======================================
+' Notes
+' ======================================
+
+note right of ViewCard
+  Card face is shown with its rarity
+  effects (foil, 1st Edition, ...)
+end note
+
+note right of Undo
+  Reverts the last add or remove
+  in the collection
+end note
+
+note right of ViewProgress
+  Includes switching between base set
+  and master set tracking
+end note
+
+note right of VerifyPerms
+  Rejects the action unless the
+  user's role is MAINTAINER
+end note
+
+@enduml
