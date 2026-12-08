@@ -62,6 +62,3 @@ MAIN_DECK_MONSTER,LOB-EN001,Blue-Eyes White Dragon,LOB-EN001,001,Ultra Rare,85.0
 
 Game fields are the builder's field keys (see `YugiohCardBuilder.fieldNames` / `PokemonCardBuilder.fieldNames`).
 Every row is validated before anything is written; one bad row rejects the whole import.
-
-See `docs/DESIGN-NOTES.md` for the choices the diagrams left open, and `docs/TRACEABILITY.md`
-for which tests cover which requirement.
